@@ -1,0 +1,69 @@
+From c8bba5de7d410fda2555998c3bc8f408ad468db3 Mon Sep 17 00:00:00 2001
+From: seedds <seedds@gmail.com>
+Date: Mon, 14 Dec 2026 12:43:39 +0000
+Subject: [PATCH] 0256: costume state cleared on cheats teardown; path lock
+ held for the character redirect and host-path lookup
+
+---
+ dm/host/hle_cheats.c | 10 ++++++++++
+ dm/host/hle_fs.c     |  9 +++++++--
+ 2 files changed, 17 insertions(+), 2 deletions(-)
+
+diff --git a/dm/host/hle_cheats.c b/dm/host/hle_cheats.c
+index 95f9e4a2..8c3fd2f6 100644
+--- a/dm/host/hle_cheats.c
++++ b/dm/host/hle_cheats.c
+@@ -3499,6 +3499,16 @@ void dm_cheats_exit(void) {
+     unlink(p);
+ }
+ void dm_cheats_teardown(void) {
++    // 0256: the costume override's cached guest addresses belong to the game
++    // that is ending; clear them so a same-process restart never writes into
++    // the next game's memory at the old addresses.
++    atomic_store(&g_costume_obj, 0);
++    atomic_store(&g_costume_smo, -1);
++    atomic_store(&g_0246_delay_redirect, 0);
++    atomic_store(&g_0246_scene, 0);
++    atomic_store(&g_0246_savedata, 0);
++    atomic_store(&g_0246_pending, 0);
++    atomic_store(&g_0246_applied_scene, 0);
+     atomic_store(&g_exiting, 1);
+     atomic_store(&g_tick_stop, 1);
+     if (g_tick_started) {
+diff --git a/dm/host/hle_fs.c b/dm/host/hle_fs.c
+index b133d77a..d222a120 100644
+--- a/dm/host/hle_fs.c
++++ b/dm/host/hle_fs.c
+@@ -542,7 +542,7 @@ static int host_path(const char *p, char *out, size_t n, int *ro) { return host_
+ // committed one). The costume locate thread (hle_cheats.c) reads
+ // save:/File1.bin through this to get the equipped names the SaveData
+ // object holds at scan time.
+-int dm_fs_host_path(const char *guest, char *out, size_t n) { return host_path(guest, out, n, NULL); }
++int dm_fs_host_path(const char *guest, char *out, size_t n) { PATH_LOCK(); return host_path(guest, out, n, NULL); }   // 0256: host_path_ex callers hold PATH_LOCK (mount slots are released and reused now)
+ // 0226: set when the game opens save:/File1.bin for reading on a
+ // transactional save mount: the SaveData object is filled from it right
+ // after, so the costume locate thread can start (hle_cheats.c reads it).
+@@ -2068,7 +2068,7 @@ static int dm_costume_delay_presses(const char *part, const char *core, size_t c
+         if (core_len == strlen(dm_char_nonbody_cores[i]) && !memcmp(core, dm_char_nonbody_cores[i], core_len)) return 0;
+     return 1;
+ }
+-static int dm_char_redirect(const char *p, char *out, size_t n) {
++static int dm_char_redirect_locked(const char *p, char *out, size_t n) {
+     // The path checks come first, so a player-model open is logged even when
+     // no character is picked: the log then proves the game opens the file at
+     // all, and what DM_CHAR_* it sees when it does.
+@@ -2389,6 +2389,11 @@ static int dm_char_redirect(const char *p, char *out, size_t n) {
+     return 0;
+ }
+ 
++static int dm_char_redirect(const char *p, char *out, size_t n) {   // 0256: reads the mount table, whose slots are released and reused: hold PATH_LOCK
++    PATH_LOCK();
++    return dm_char_redirect_locked(p, out, n);
++}
++
+ // ---------- Files ----------
+ HLE_FORCE("_ZN2nn2fs8OpenFileEPNS0_10FileHandleEPKci", "fsp-srv → open(2)", Result, h_fs_OpenFile, uint64_t *out, const char *path, int mode) { dm_thread_service_request();
+     char redir[1024];
+-- 
+2.43.0
+

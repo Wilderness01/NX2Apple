@@ -1,8 +1,8 @@
-From a6562f10d063a9097d4ad6d6696e87e7a4a8efdb Mon Sep 17 00:00:00 2001
+From 83e4fe369cd0fa78cf7f00a3f0f30cf28a6e4860 Mon Sep 17 00:00:00 2001
 From: Wilderness01 <140787484+Wilderness01@users.noreply.github.com>
 Date: Mon, 9 Nov 2026 00:54:05 +0000
-Subject: [PATCH] Ultrawide: Odyssey renders 19.5:9 via camera-aspect widening
- (UW)
+Subject: [PATCH 001/121] Ultrawide: Odyssey renders 19.5:9 via camera-aspect
+ widening (UW)
 
 Upstream-Status: fork-only
 Reason: The 0097 render-wider approach (game display width 1280->1560 handheld, 1600->1950 docked) has two defects: handheld stretches ~22% wider because the camera aspect does not follow the display rectangle, and docked shows a black screen because the swap-chain texture stays 1600x900 while the crop is 1950x900. UW (ultrawide, rewritten from the 3.0 IPA DmIOS binary; no S2Arm source was available) avoids both: the game keeps rendering 1600x900, the camera aspect is temporarily widened to the screen aspect (2.167) while the projection matrix is built (vtable hook, slot 13, with a direct-write fallback when iOS refuses the vtable mprotect), and the present layer stretches the 1600x900 output to fill 2340x1080, so the widen factor (1.219) cancels the stretch factor (1.219) and the picture is wider with correct proportions. New host files dm/host/uw.h + dm/host/uw.c, loader.c registers the main module and calls uw_init, the 0097 wider branch in loader.c and the auto branch in front_ios.m are kept for the present shape, and nvn_mtl.m calls uw_frame_hook every present. Requires game env DM_ASPECT=auto, DM_UW_NOPATCH=1, DM_UW_CAM=0x136f550,0x13540e8, DM_UW_VTSLOT=13, DM_UW_UI=6 (set in the app Documents/env.txt or baked in via --env-file).
@@ -10,52 +10,52 @@ Issue: Wilderness01/NX2Apple#1
 ---
  dm/gfx/nvn/nvn_mtl.m       |   5 +
  dm/host/Makefile           |   2 +-
- dm/host/loader.c           |  51 ++++-
+ dm/host/loader.c           |  50 ++++-
  dm/host/uw.c               | 418 +++++++++++++++++++++++++++++++++++++
  dm/host/uw.h               |  53 +++++
- dm/ios/Sources/front_ios.m |   6 +-
- 6 files changed, 525 insertions(+), 10 deletions(-)
+ dm/ios/Sources/front_ios.m |   2 +-
+ 6 files changed, 522 insertions(+), 8 deletions(-)
  create mode 100644 dm/host/uw.c
  create mode 100644 dm/host/uw.h
 
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index 4fcc8c2..43d785a 100644
+index fa734ea2..3858f704 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
-@@ -62,6 +62,7 @@ static inline uint64_t tex_slot_h(const uint64_t *tex, const uint64_t *img, unsi
- static uint64_t c2_handle(int stage, unsigned b);   // the handle c2 holds at byte b (defined with the draw state, TEXA / SAMPA)
+@@ -86,6 +86,7 @@ static uint64_t c2_handle(int stage, unsigned b);   // the handle c2 holds at by
  #include "nvn_hmap.h"
+ #include "nvn_owner.h"   // the serial tables (serial_put, tex_put, tex_get, the pins, the held counts) and their lock g_smu
  #include "../../host/dm.h"
 +#include "../../host/uw.h"   // Ultrawide (UW): per-frame hook in present_encode below
+ #include "../../host/front_mac_present.h"
  #import <CommonCrypto/CommonDigest.h>
  #include <stdarg.h>
- #include <mach-o/dyld.h>
-@@ -14234,6 +14235,10 @@ static int present_crop_rect(id<MTLTexture> src, const int crop[4], NSUInteger r
+@@ -33765,6 +33766,10 @@ static int present_crop_rect(id<MTLTexture> src, const int crop[4], NSUInteger r
      r[0] = crop[0]; r[1] = crop[1]; r[2] = crop[2]; r[3] = crop[3]; return 1;
  }
  static int present_encode(id<MTLCommandBuffer> cb, id<MTLTexture> src, id<MTLTexture> dst, const int crop[4]) {
 +    // Ultrawide (UW): every present, with the drawable (canvas) size in pixels. Updates the widened aspect from the size and runs the
-+    // direct-write pass; a no-op when UW is not active. The 1600x900 texture is stretched to the 2340x1080 present shape (loader.c), which
++    // direct-write pass; a no-op when UW is not active. The 1600x900 texture is stretched to the wider present shape (loader.c), which
 +    // the canvas fills, so the picture is wider with correct proportions.
 +    uw_frame_hook((double)dst.width, (double)dst.height);
      NSUInteger r[4]; if (!present_crop_rect(src, crop, r)) return 0;
-     NSUInteger cx = r[0], cy = r[1], cw = r[2], ch = r[3];
-     static uint64_t last_crop[8]; uint64_t meta[8] = {src.width, src.height, cx, cy, cw, ch, dst.width, dst.height};
+     double dw = dst.width, dh = dst.height, pw, ph;
+     present_shape(src, crop, &pw, &ph);
 diff --git a/dm/host/Makefile b/dm/host/Makefile
-index b97e46f..928ad55 100644
+index 8ee5aed0..1ed3d8a1 100644
 --- a/dm/host/Makefile
 +++ b/dm/host/Makefile
-@@ -20,7 +20,7 @@ GAME_H = gen/$(GAME)/game_profile.h
- include ../mac/min_os.mk
- CFLAGS=-O1 -g -Wall -Wno-unused-function -mmacosx-version-min=$(MACOS_MIN)
+@@ -26,7 +26,7 @@ MAKEFLAGS += -j$(shell getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)
+ endif
  # Service-layer takeover hle_*.c files are included by wildcard: adding a file does not touch this line (avoids merge conflicts)
--SRC=main.c loader.c hle.c crash.c probe.c thread.c save_sync.c memstat.m haptics_apple.m $(sort $(wildcard hle_*.c)) front_mac.m controllers_mac.m web_apple.m entry.S
-+SRC=main.c loader.c uw.c hle.c crash.c probe.c thread.c save_sync.c memstat.m haptics_apple.m $(sort $(wildcard hle_*.c)) front_mac.m controllers_mac.m web_apple.m entry.S
+ # lan_discovery.m (Foundation, Network, dns_sd) is the discoverer. It is part of every host build.
+-SRC=main.c loader.c hle.c crash.c probe.c thread.c save_sync.c save_sync_apple.m session_events.c memstat.m haptics_apple.m audio_input.c audio_input_mac.m audio_input_dualsense_mac.m dualsense_mic_mac.c pad_switch2_apple.m lan_discovery.m hle_ssl_apple.m $(sort $(wildcard hle_*.c)) front_mac.m controllers_mac.m web_apple.m entry.S arm32_entry.S
++SRC=main.c loader.c uw.c hle.c crash.c probe.c thread.c save_sync.c save_sync_apple.m session_events.c memstat.m haptics_apple.m audio_input.c audio_input_mac.m audio_input_dualsense_mac.m dualsense_mic_mac.c pad_switch2_apple.m lan_discovery.m hle_ssl_apple.m $(sort $(wildcard hle_*.c)) front_mac.m controllers_mac.m web_apple.m entry.S arm32_entry.S
  # NVN null device + nn::vi + the Vulkan layer (dm/gfx/)
- # Sources under dm/gfx, dm/gfx/nvn, dm/gfx/tex, dm/gfx/vk and dm/gfx/gl are included by wildcard (tests/ and metal/ do not go into the host): adding a file does not touch this line
- GFX=$(sort $(wildcard ../gfx/*.c ../gfx/nvn/*.c ../gfx/nvn/*.m ../gfx/nvn/*.S ../gfx/tex/*.c ../gfx/tex/*.m ../gfx/vk/*.m ../gfx/gl/*.m))
+ # Sources under dm/gfx, dm/gfx/nvn, dm/gfx/tex, dm/gfx/vk and dm/gfx/gl are included by wildcard (tests/ does not go into the host): adding a file does not touch this line
+ GFX=$(sort $(wildcard ../gfx/*.c ../gfx/nvn/*.c ../gfx/nvn/*.m ../gfx/nvn/*.S ../gfx/tex/*.c ../gfx/tex/*.m ../gfx/vk/*.m ../gfx/vk/*.cpp ../gfx/gl/*.m))
 diff --git a/dm/host/loader.c b/dm/host/loader.c
-index 8e623ec..6165dd8 100644
+index 740f1033..7b6613b1 100644
 --- a/dm/host/loader.c
 +++ b/dm/host/loader.c
 @@ -1,6 +1,7 @@
@@ -66,65 +66,66 @@ index 8e623ec..6165dd8 100644
  #include <TargetConditionals.h>
  #include <fcntl.h>
  #include <errno.h>
-@@ -311,14 +312,17 @@ void dm_fps_state_apply(void) {
-     const char *rs = getenv("DM_RENDER_SCALE"); float sc = 1.0f;
-     if (rs) { char *end; sc = strtof(rs, &end); if (end == rs || *end || !(sc >= 0.5f && sc <= 1.0f)) { LOG("[RED] DM_RENDER_SCALE=%s: must be 0.5 to 1.0; keeping the game's size", rs); sc = 1.0f; } else LOG("%s: 3D views rendered at %.2f of the game's size (DM_RENDER_SCALE)", g_fps_mod, sc); }
-     memcpy(dm_fps_state + 0x10, &sc, sizeof sc);
--    // Screen shape: DM_SCREEN_ASPECT, the screen's width / height between 1.3 and 1.77, makes the builds with screen-shape stubs
--    // (Breath of the Wild 1.9.0's patches.py) render that shape: the output keeps its width (1920) and takes the height that gives the ratio, a multiple of 48 so the
--    // 2/3-size layout space (1280 wide) stays whole: 1.43 → 1920x1344 and 1280x896. State +0x48 u32 output height, +0x4c u32 layout height, +0x50 its float; 0 = 16:9
-+    // Screen shape: DM_SCREEN_ASPECT, the screen's width / height between 1.3 and 2.2, makes the builds with screen-shape stubs
-+    // (Breath of the Wild 1.9.0's patches.py, Super Mario Odyssey's) render that shape. A taller screen (1.3 to 1.77): the output keeps its width (1920)
-+    // and takes the height that gives the ratio, a multiple of 48 so the 2/3-size layout space (1280 wide) stays whole: 1.43 → 1920x1344 and 1280x896.
-+    // State +0x48 u32 output height, +0x4c u32 layout height, +0x50 its float; 0 = 16:9. A wider screen (1.78 to 2.2): the output keeps its height (1080)
-+    // and takes the width that gives the ratio, the layout its width the same way: 2.167 → 2340x1080 and 1560x720. State +0x40 u32 output width,
-+    // +0x44 u32 layout width; 0 = 16:9
+@@ -732,16 +733,18 @@ void dm_fps_state_apply(void) {
+     const char *dr = getenv("DM_DYNAMIC_RESOLUTION"); uint32_t dyn = dr && !strcmp(dr, "1");
+     if (dr && strcmp(dr, "0") && strcmp(dr, "1")) LOG("[RED] DM_DYNAMIC_RESOLUTION=%s: must be 0 or 1; keeping full resolution", dr);
+     memcpy(g_state_page + 0x40, &dyn, sizeof dyn);
+-    // Screen shape: DM_SCREEN_ASPECT, the screen's width / height between 0.85 and 1.77, makes the builds with screen-shape stubs
+-    // (Breath of the Wild 1.9.0's patches.py) render that shape: wide screens (1.3..1.77 on Mac, iPad or unfolded Duo) keep width 1920 and take height oh (a multiple of 48
++    // Screen shape: DM_SCREEN_ASPECT, the screen's width / height between 0.85 and 2.2, makes the builds with screen-shape stubs
++    // (Breath of the Wild 1.9.0's patches.py, Super Mario Odyssey's) render that shape: wide screens (1.3..1.77 on Mac, iPad or unfolded Duo) keep width 1920 and take height oh (a multiple of 48
+     // so the 2/3-size 1280-wide layout space lh stays a multiple of 32: 1.43 → 1920x1344 and 1280x896), while portrait full-top (< 1.3) and narrow portrait phone windows
+     // output at width 1280 (1280 x lh, e.g. 0.921 → 1280x1376, 1.333 → 1280x960) to match the phone's width and stay within fixed guest heaps. State +0x44 u32 output width
+-    // (1280 or 1920), +0x48 u32 1920-space height oh, +0x4c u32 1280-space layout height lh, +0x50 its float; 0 = 16:9
++    // (1280 or 1920), +0x48 u32 1920-space height oh, +0x4c u32 1280-space layout height lh, +0x50 its float; 0 = 16:9. A wider screen (1.78 to 2.2, UW): the output keeps
++    // its height (1080) and takes the width that gives the ratio, the layout its width the same way: 2.167 → 2340x1080 and 1560x720. State +0x44 u32 output width (as above),
++    // +0x64 u32 layout width; the HUD at the wider edges takes its own block (+0xa0..+0xb8, mirroring +0x80..+0x98)
      const char *as = getenv("DM_SCREEN_ASPECT");
-     if (as && *as && strcmp(as, "0") && strcmp(as, "auto")) {   // 0: 16:9; auto: the iOS front end resolves it to the screen's shape (a Mac window has none)
+     if (as && *as && strcmp(as, "0") && strcmp(as, "auto") && strcmp(as, "portrait-full")) {   // 0: 16:9; auto / portrait-full: the iOS front end resolves them to the screen's shape
          char *end; float a = strtof(as, &end);
--        if (end == as || *end || !(a >= 1.3f && a < 1.77f)) LOG("[RED] DM_SCREEN_ASPECT=%s: a width / height from 1.3 to 1.77; keeping 16:9", as);
+-        if (end == as || *end || !(a >= 0.85f && a < 1.77f)) LOG("[RED] DM_SCREEN_ASPECT=%s: a width / height from 0.85 to 1.77; keeping 16:9", as);
 -        else {
-+        if (end == as || *end || !(a >= 1.3f && a <= 2.2f)) LOG("[RED] DM_SCREEN_ASPECT=%s: a width / height from 1.3 to 2.2 (1.3 to 1.77 taller, 1.78 to 2.2 wider); keeping 16:9", as);
++        if (end == as || *end || !(a >= 0.85f && a <= 2.2f)) LOG("[RED] DM_SCREEN_ASPECT=%s: a width / height from 0.85 to 2.2 (0.85 to 1.77 taller, 1.78 to 2.2 wider); keeping 16:9", as);
 +        else if (a < 1.77f) {   // taller than 16:9: the existing body below, unchanged
              uint32_t oh = (uint32_t)(1920.0f / a / 48.0f + 0.5f) * 48, lh = oh * 2 / 3; float lf = (float)lh;
-             memcpy(dm_fps_state + 0x48, &oh, 4); memcpy(dm_fps_state + 0x4c, &lh, 4); memcpy(dm_fps_state + 0x50, &lf, 4);
-             extern void mtl_present_screen(uint32_t w, uint32_t h); mtl_present_screen(1920, oh);   // the picture's shape for a texture that follows it (nvn_mtl.m present_shape)
-@@ -346,6 +350,34 @@ void dm_fps_state_apply(void) {
+             uint32_t ow = (a < 1.3f || g_screen_portrait_narrow) ? 1280u : 1920u, out_h = ow == 1280u ? lh : oh;
+             memcpy(g_state_page + 0x44, &ow, 4); memcpy(g_state_page + 0x48, &oh, 4); memcpy(g_state_page + 0x4c, &lh, 4); memcpy(g_state_page + 0x50, &lf, 4);
+@@ -770,6 +773,34 @@ void dm_fps_state_apply(void) {
              LOG("%s: screen shape: HUD moves out by %.0f (edge %.0f, listed widgets %.0f), panes %.0fx%.0f or larger stretched %.3f", g_fps_mod, anc[0], anc[2], anc[3], anc[4], anc[5], anc[1]);
-             LOG("%s: screen shape %.3f: output 1920x%u, layout 1280x%u (DM_SCREEN_ASPECT; only builds with screen-shape stubs follow it)", g_fps_mod, a, oh, lh);
+             LOG("%s: screen shape %.3f: output %ux%u, layout 1280x%u (DM_SCREEN_ASPECT; only builds with screen-shape stubs follow it)", g_fps_mod, a, ow, out_h, lh);
          }
-+        else if (a > 1.78f) {   // wider than 16:9: the output keeps its height (1080) and takes the width that gives the ratio, the layout its width
-+            // the same way: 2.167 -> 2340x1080 and 1560x720. State +0x40 u32 output width, +0x44 u32 layout width; the ratio (+0x58), k (+0x5c) and the
++        else if (a > 1.78f) {   // wider than 16:9 (UW): the output keeps its height (1080) and takes the width that gives the ratio, the layout its width
++            // the same way: 2.167 -> 2340x1080 and 1560x720. State +0x44 u32 output width, +0x64 u32 layout width; the ratio (+0x58), k (+0x5c) and the
 +            // tolerance (+0x60) as for the taller screen; the HUD camera's 16:9 projection (+0x74 / +0x78 / +0x7c) as for the taller screen. The HUD at
-+            // the wider edges takes its own block (+0xa0..+0xb4, mirroring +0x80..+0x98): the shift (half the layout width over 640), the stretch
++            // the wider edges takes its own block (+0xa0..+0xb8, mirroring +0x80..+0x98): the shift (half the layout width over 640), the stretch
 +            // (layout width / 1280), the edge rule's distance, the listed corner widgets' distance, a full-screen pane's width and height in the
 +            // 1280x720 space, and the widest pane still stretched. DM_SCREEN_HUD overrides the last five for trials, as for the taller screen
 +            uint32_t ow = (uint32_t)(1080.0f * a + 0.5f), lw = (uint32_t)(720.0f * a + 0.5f);
-+            memcpy(dm_fps_state + 0x40, &ow, 4); memcpy(dm_fps_state + 0x44, &lw, 4);
++            memcpy(g_state_page + 0x44, &ow, 4); memcpy(g_state_page + 0x64, &lw, 4);
 +            extern void mtl_present_screen(uint32_t w, uint32_t h); mtl_present_screen(ow, 1080);   // the picture's shape for a texture that follows it (nvn_mtl.m present_shape)
 +            extern void mtl_present_layer(uint32_t w, uint32_t h); mtl_present_layer(ow, 1080);   // the present's fallback (nvn_mtl.m present_shape): the game's window texture is 1600x900 (UW: the game keeps rendering 1600x900), so the texture's 16:9 does not match the screen's 2.167 and the shape falls back to the layer's; make the layer the wider output so the fallback is the wider shape, not 16:9
 +            const char *ms = getenv("DM_SCREEN_ASPECT_SITES"); uint32_t mask = ms ? (uint32_t)strtoul(ms, NULL, 0) : 0xffffffffu;   // the stubs of the game's own conversions, one bit each (+0x54)
-+            memcpy(dm_fps_state + 0x54, &mask, 4);
++            memcpy(g_state_page + 0x54, &mask, 4);
 +            if (ms) LOG("%s: screen shape: conversion sites %#x (DM_SCREEN_ASPECT_SITES)", g_fps_mod, mask);
 +            // The field of view: a wider view keeps the vertical angle and shows more at the sides (UW's camera widening, dm/host/uw.c, does
 +            // the widening; this only records the ratio); k = (16/9) / ratio is below 1 here, the view is wider than 16:9, not taller
 +            float r = (float)ow / 1080.0f, k = (16.0f / 9.0f) / r, tol = 0.01f;
 +            const char *fo = getenv("DM_SCREEN_FOV"); if (fo && !strcmp(fo, "off")) tol = -1.0f;   // trials: the scene keeps the game's vertical angle (no view matches); the HUD camera still widens
-+            memcpy(dm_fps_state + 0x58, &r, 4); memcpy(dm_fps_state + 0x5c, &k, 4); memcpy(dm_fps_state + 0x60, &tol, 4);
++            memcpy(g_state_page + 0x58, &r, 4); memcpy(g_state_page + 0x5c, &k, 4); memcpy(g_state_page + 0x60, &tol, 4);
 +            float wide = 16.0f / 9.0f, wtol = 0.001f, far = 10000.0f;   // the HUD camera's projection: 16:9, near 1, far 10000 (+0x74 / +0x78 / +0x7c)
-+            memcpy(dm_fps_state + 0x74, &wide, 4); memcpy(dm_fps_state + 0x78, &wtol, 4); memcpy(dm_fps_state + 0x7c, &far, 4);
++            memcpy(g_state_page + 0x74, &wide, 4); memcpy(g_state_page + 0x78, &wtol, 4); memcpy(g_state_page + 0x7c, &far, 4);
 +            float anc[7] = {(float)lw / 2 - 640.0f, (float)lw / 1280.0f, 280.0f, 100.0f, 1270.0f, 710.0f, 1300.0f};
 +            const char *hv = getenv("DM_SCREEN_HUD");
 +            if (hv && sscanf(hv, "%f,%f,%f,%f,%f", &anc[2], &anc[3], &anc[4], &anc[5], &anc[6]) < 4) LOG("[RED] DM_SCREEN_HUD=%s: <edge>,<listed>,<full width>,<full height>[,<widest>]; keeping the rest", hv);
-+            memcpy(dm_fps_state + 0xa0, anc, sizeof anc);
++            memcpy(g_state_page + 0xa0, anc, sizeof anc);
 +            LOG("%s: screen shape: HUD moves out by %.0f (edge %.0f, listed widgets %.0f), panes %.0fx%.0f or larger stretched %.3f", g_fps_mod, anc[0], anc[2], anc[3], anc[4], anc[5], anc[1]);
 +            LOG("%s: screen shape %.3f: output %ux1080, layout %ux720 (DM_SCREEN_ASPECT; only builds with screen-shape stubs follow it)", g_fps_mod, a, ow, lw);
 +        }
 +        // else a is 16:9 (1.77 to 1.78): the game's own shape, nothing to write
      }
-     char cap[32]; snprintf(cap, sizeof cap, ", capped at %d fps", t);
-     LOG("%s: frame step %s%s (%s)", g_fps_mod, !t ? "as the game sets it" : "in whole vsyncs decided by the host", t ? cap : "", e ? "DM_FPS_TARGET" : "game profile fps_target");
-@@ -357,7 +389,14 @@ static void install_key_page(module_t *m) {
+     if (dm_fps_state) {
+         char cap[32]; snprintf(cap, sizeof cap, ", capped at %d fps", t);
+@@ -783,7 +814,14 @@ static void install_key_page(module_t *m) {
      for (unsigned i = 0; i < KEY_N; i++) page[m->key_idx[i]] = (uint64_t)key_value(i) * 8;
      for (int k = 0; k < KEY_N; k++) if (!page[m->key_idx[k]]) die("%s: key page entry %d is 0 (host key not created) -- the game would read TSD slot 0", m->name, k);
      if (mprotect(m->base + m->key_page_off, m->key_page_size, PROT_READ)) die("%s key page mprotect", m->name);
@@ -137,12 +138,12 @@ index 8e623ec..6165dd8 100644
 +        uw_mod_register("main", (uintptr_t)m->base + 0x300000, 0, 0, 0);
 +        uw_init();
 +    }
- }
- 
- static void register_gates(module_t *m, const char *dir) {
+     if (m->cheat_state_off) {
+         uint64_t timing_off = m->fps_state_off ? m->fps_state_off : (m->fps_startup_interval ? m->fps_startup_interval : (m->liquid_render_period ? m->liquid_render_period : m->fps_cut_mode));
+         if ((m->cheat_state_off & 0x3FFFull) || m->cheat_state_off < m->key_page_off + m->key_page_size ||
 diff --git a/dm/host/uw.c b/dm/host/uw.c
 new file mode 100644
-index 0000000..e9370ca
+index 00000000..e9370ca9
 --- /dev/null
 +++ b/dm/host/uw.c
 @@ -0,0 +1,418 @@
@@ -566,7 +567,7 @@ index 0000000..e9370ca
 +}
 diff --git a/dm/host/uw.h b/dm/host/uw.h
 new file mode 100644
-index 0000000..077f055
+index 00000000..077f0554
 --- /dev/null
 +++ b/dm/host/uw.h
 @@ -0,0 +1,53 @@
@@ -624,26 +625,18 @@ index 0000000..077f055
 +#endif
 +#endif
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index 3400f69..4225b98 100644
+index ff59121a..0a297091 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
-@@ -165,13 +165,13 @@ static void launcher_done(void) { [g_root startGame]; }
-     front_hud_env();   // before the process's first Metal device, which reads MTL_HUD_ENABLED (an env file's DM_METAL_HUD sets it in main.m already; GitHub issue #840)
-     const char *dev = front_ios_device_check();   // that first device: a GPU without BC textures is refused here, not at launch, so the launcher's HUD switch counts
-     if (dev) { [self showHint:[NSString stringWithFormat:@"This device is not supported.\n%s", dev]]; return; }   // the host does not start
--    {   // Picture shape "auto" (the launcher's Match screen): the app window's own shape when it is taller than 16:9 (an iPad's 4:3, an unfolded iPhone Duo's 1.43:1; loader.c
--        // takes 1.3 to 1.77), else 16:9. The window's, not the screen's: on an iPad under Stage Manager or Split View the app does not fill the screen. Resolved here, before the
-+    {   // Picture shape "auto" (the launcher's Match screen): the app window's own shape when it is taller than 16:9 (an iPad's 4:3, an unfolded iPhone Duo's 1.43:1) or wider (an iPhone's 19.5:9; loader.c
-+        // takes 1.3 to 1.77, 1.78 to 2.2 for the wider shape), else 16:9. The window's, not the screen's: on an iPad under Stage Manager or Split View the app does not fill the screen. Resolved here, before the
-         // host writes the state page (main.c dm_fps_state_apply)
-         const char *a = getenv("DM_SCREEN_ASPECT");
-         if (a && !strcmp(a, "auto")) {
-             CGSize sz = self.view.window ? self.view.window.bounds.size : UIScreen.mainScreen.bounds.size; double r = MAX(sz.width, sz.height) / MAX(MIN(sz.width, sz.height), 1);
--            char v[16]; if (r >= 1.3 && r < 1.77) snprintf(v, sizeof v, "%.3f", r); else strcpy(v, "0");
-+            char v[16]; if ((r >= 1.3 && r < 1.77) || (r > 1.78 && r <= 2.2)) snprintf(v, sizeof v, "%.3f", r); else strcpy(v, "0");
-             setenv("DM_SCREEN_ASPECT", v, 1); LOG("front end: picture shape auto: window %.0fx%.0f points (%.3f:1) → DM_SCREEN_ASPECT=%s", sz.width, sz.height, r, v);
-         }
+@@ -211,7 +211,7 @@ void front_ios_resolve_auto_screen_aspect(CGSize sz, UIEdgeInsets insets, NSInte
+         DmLayout l = dm_layout_with_portrait_full(b, dm_game_safe_insets(b, insets, hingeStatus != 0), partiallyOpen, CGRectNull, DM_PICTURE_16_9, portraitFull);
+         if (!CGRectIsEmpty(l.gameClip) && l.gameClip.size.height > 0) r = l.gameClip.size.width / l.gameClip.size.height;
      }
+-    char v[16]; if (r >= 0.85 && r < 1.77) snprintf(v, sizeof v, "%.3f", r); else strcpy(v, "0");
++    char v[16]; if ((r >= 0.85 && r < 1.77) || (r > 1.78 && r <= 2.2)) snprintf(v, sizeof v, "%.3f", r); else strcpy(v, "0");   // wider than 16:9 (an iPhone 19.5:9): UW, loader.c takes 1.78 to 2.2
+     setenv("DM_SCREEN_ASPECT", v, 1); LOG("front end: picture shape %s: window %.0fx%.0f points (%.3f:1) → DM_SCREEN_ASPECT=%s", portraitFull ? "portrait-full" : "auto", sz.width, sz.height, r, v);
+ }
+ 
 -- 
 2.43.0
 

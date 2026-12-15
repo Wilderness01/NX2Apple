@@ -1,24 +1,36 @@
-From f4038e67 Mon Sep 17 00:00:00 2001
+From c080b466e07b33d40b7a0eb8c7509e973232fd2e Mon Sep 17 00:00:00 2001
 From: seedds <seedds@gmail.com>
 Date: Wed, 25 Nov 2026 22:47:20 +0000
-Subject: [PATCH] 0246: in-game costume change (ChangeClothes + SaveData
- write + delayed redirect)
+Subject: [PATCH 115/121] 0246: in-game costume change (ChangeClothes +
+ SaveData write + delayed redirect)
 
 ---
- dm/host/hle_cheats.c | 423 ++++++++++++++++++++++++++++++++++++++++-
- dm/host/dm.h | 1 +
- dm/host/hle_fs.c | 11 +++++++++++
- dm/ios/Sources/DmGameMenu.h | 1 +
- dm/ios/Sources/GameMenu.swift | 5 +++--
- dm/ios/Sources/Launcher.swift | 49 +++++++++++++++++++++++++++++++++----------------
- dm/ios/Sources/InGameCostumePicker.swift | 71 ++++++++++++++++++++++++++++++++++++++++
- 7 files changed, 542 insertions(+), 19 deletions(-)
+ dm/host/dm.h                             |   1 +
+ dm/host/hle_cheats.c                     | 423 ++++++++++++++++++++++-
+ dm/host/hle_fs.c                         |  11 +
+ dm/ios/Sources/DmGameMenu.h              |   1 +
+ dm/ios/Sources/GameMenu.swift            |   1 +
+ dm/ios/Sources/InGameCostumePicker.swift |  71 ++++
+ 6 files changed, 507 insertions(+), 1 deletion(-)
+ create mode 100644 dm/ios/Sources/InGameCostumePicker.swift
 
+diff --git a/dm/host/dm.h b/dm/host/dm.h
+index 285e0966..8a2cf7ee 100644
+--- a/dm/host/dm.h
++++ b/dm/host/dm.h
+@@ -324,6 +324,7 @@ int dm_fs_save_file1_read_seen(void);   // hle_fs.c: the game opened save:/File1
+ // Cheats (hle_cheats.c): Atmosphère-format cheat code files applied to the running game (docs/development.md "Cheats")
+ void dm_cheats_init(void);            // Called once in host_preload after loading the modules (main.c): reads DM_CHEATS and friends, loads the build's file
+ void dm_cheats_present(void);         // Per presented frame (called from hle_os.c dm_guest_frame_tick): applies the enabled cheats once
++int dm_costume_delay_redirect(void);  // hle_cheats.c (0246): 1 while a non-default costume pick is active -- the costume fs redirect is suppressed at kingdom entry so the game loads the small default files
+ // The Cheats submenu's rows (front_mac.m, Mac window only). Readers of the list of cheats; the front end copies the strings out immediately
+ int dm_cheats_found(void);            // A cheat file is loaded (this build's, or another build's on DM_CHEATS_ANY_BUILD)
+ int dm_cheats_ncheats(void);          // The loaded file's cheats, in file order
 diff --git a/dm/host/hle_cheats.c b/dm/host/hle_cheats.c
-index 54be0ac..10e85ec 100644
+index 78c83a1e..1551c213 100644
 --- a/dm/host/hle_cheats.c
 +++ b/dm/host/hle_cheats.c
-@@ -1605,7 +1605,427 @@
+@@ -2100,7 +2100,427 @@ static void costume_override_present(void) {
          }
          return;
      }
@@ -447,7 +459,7 @@ index 54be0ac..10e85ec 100644
  }
  
  // Per presented frame (hle_nvn.c dump_frame): apply the cheats and note the present, so the idle thread stands down
-@@ -1614,6 +2034,7 @@
+@@ -2110,6 +2530,7 @@ void dm_cheats_present(void) {
      atomic_store(&g_present_ns, now_ns());
      cheats_pass();
      costume_override_present();   // 0226: launcher costume override (host per-frame write)
@@ -455,25 +467,11 @@ index 54be0ac..10e85ec 100644
  }
  
  // The fixed ~60 Hz passes when the game is not presenting (window minimized, graphics suspended or before the first
-
-diff --git a/dm/host/dm.h b/dm/host/dm.h
-index 42a4bb2..a3aee57 100644
---- a/dm/host/dm.h
-+++ b/dm/host/dm.h
-@@ -160,6 +160,7 @@
- // Cheats (hle_cheats.c): Atmosphère-format cheat code files applied to the running game (docs/development.md "Cheats")
- void dm_cheats_init(void);            // Called once in host_preload after loading the modules (main.c): reads DM_CHEATS and friends, loads the build's file
- void dm_cheats_present(void);         // Per presented frame (hle_nvn.c presents): applies the enabled cheats once
-+int dm_costume_delay_redirect(void);  // hle_cheats.c (0246): 1 while a non-default costume pick is active -- the costume fs redirect is suppressed at kingdom entry so the game loads the small default files
- // The Cheats submenu's rows (front_mac.m, Mac window only). Readers of the list of cheats; the front end copies the strings out immediately
- int dm_cheats_found(void);            // A cheat file is loaded (this build's, or another build's on DM_CHEATS_ANY_BUILD)
- int dm_cheats_ncheats(void);          // The loaded file's cheats, in file order
-
 diff --git a/dm/host/hle_fs.c b/dm/host/hle_fs.c
-index 132ab92..bb5c7bd 100644
+index 4cc8a866..961f1ef7 100644
 --- a/dm/host/hle_fs.c
 +++ b/dm/host/hle_fs.c
-@@ -946,6 +946,13 @@
+@@ -2117,6 +2117,13 @@ static int dm_char_redirect(const char *p, char *out, size_t n) {
      }
      size_t core_len = slen - plen - 5;
      const char *core = stem + 5;   // the costume name minus "Mario" ("" for a default part)
@@ -487,7 +485,7 @@ index 132ab92..bb5c7bd 100644
      // The overlay lives on the mount the game named (h_fs_MountRom attaches
      // DM_ROMFS_OVERLAY to the MountRom name, i.e. "content"); there is no
      // "rom" mount on device, so a lookup for a mount named "rom" finds
-@@ -1001,6 +1008,10 @@
+@@ -2172,6 +2179,10 @@ static int dm_char_redirect(const char *p, char *out, size_t n) {
      // A set value names the costume to force ("default" = the character's own
      // default part); unset follows the save, with the adapted-or-default rule.
      const char *slot = !strcmp(part, "Cap") ? cap : clothes;
@@ -498,228 +496,33 @@ index 132ab92..bb5c7bd 100644
      // 0218 (log-85) / 0220: the slot must never redirect a cap file to a
      // stock costume cap. The cap loader looks the cap model up by name
      // ("MarioCap") inside the cap file, like the High/Mechanic loaders
-
 diff --git a/dm/ios/Sources/DmGameMenu.h b/dm/ios/Sources/DmGameMenu.h
-index 892f0ed..51bb21e 100644
+index 88f40763..6610dfcb 100644
 --- a/dm/ios/Sources/DmGameMenu.h
 +++ b/dm/ios/Sources/DmGameMenu.h
-@@ -14,6 +14,7 @@
+@@ -28,6 +28,7 @@ void dm_gamepad_open_pad_settings(void);   // DmGamepad.m: the in-game menu's "
  void dm_hud_pad_open_editor(void);   // HudPadEditor.m: the in-game menu's "HUD 设置" opens the pad-style HUD editor
  void dm_hud_pad_apply_saved(void);   // HudPadEditor.m: the saved DmHudPad.* settings go into the DM_HUD_* environment before the game starts
  void dm_char_select_apply_saved(void);   // CharSelectPersist.m (0168): the saved DmCharSelect.* settings go into the DM_CHAR_* environment before the game starts
 +void dm_costume_apply_now(void);   // hle_cheats.c (0246): the in-game picker's tap calls this after writing DmCharSelect.* and setenv'ing DM_CHAR_* -- it arms the in-game change (SaveData write + ChangeClothes) on the next presented frame
  void dm_gamepad_touch_feedback(bool on);   // DM_TOUCH_HAPTICS
  bool dm_setting_live(const char *env, const char *value);
- void *dm_quit_menu(void);   // front_ios.m: the menu's last item, Quit <game>, which opens the quit prompt (a retained UIMenu, shown inline)   // front_ios.m: value NULL asks whether the running game takes env at once; otherwise applies it
-
+ bool dm_tv_connected(void);   // front_ios.m: true while an external display presents the game window
 diff --git a/dm/ios/Sources/GameMenu.swift b/dm/ios/Sources/GameMenu.swift
-index f863d66..bc66694 100644
+index 2b140b14..052283a6 100644
 --- a/dm/ios/Sources/GameMenu.swift
 +++ b/dm/ios/Sources/GameMenu.swift
-@@ -21,17 +21,18 @@
-     let layout = UIMenu(title: LauncherText.text("ui.controllerLayout", "Controller layout"), image: UIImage(systemName: "gamecontroller"), options: .singleSelection, children: layouts)   // a choice's value shows in its submenu: a subtitle would make each row two lines
-     let padSettings = UIAction(title: "按键设置", image: UIImage(systemName: "gamecontroller.fill")) { _ in dm_gamepad_open_pad_settings() }   // the button editor (DmGamepad.m): the icons' size and where they sit
-     let hudSettings = UIAction(title: "HUD 设置", image: UIImage(systemName: "gauge")) { _ in dm_hud_pad_open_editor() }   // (0148) the pad-style HUD editor (HudPadEditor.m): drag the elements on the game, live in the running game
-+    let costumeSettings = UIAction(title: "换装", image: UIImage(systemName: "tshirt")) { _ in dm_costume_open_picker() }   // (0246) the in-game costume picker: the same character/outfit picker as the launcher, over the game; a tap applies the costume in-game (SaveData write + ChangeClothes), a character change takes effect at the next kingdom entry
+@@ -145,6 +145,7 @@ func gameMenuItems() -> [UIMenuElement] {
+     if dm_pad_custom_offered() { controls.append(touchControlsMenu()) }
+     controls.append(UIAction(title: "按键设置", image: UIImage(systemName: "gamecontroller.fill")) { _ in dm_gamepad_open_pad_settings() })   // the button editor (DmGamepad.m): the icons' size and where they sit
+     controls.append(UIAction(title: "HUD \u{8bbe}\u{7f6e}", image: UIImage(systemName: "gauge")) { _ in dm_hud_pad_open_editor() })   // (0148) the pad-style HUD editor (HudPadEditor.m): drag the elements on the game, live in the running game
++    controls.append(UIAction(title: "\u{6362}\u{88c5}", image: UIImage(systemName: "tshirt")) { _ in dm_costume_open_picker() })   // (0246) the in-game costume picker: a tap applies the costume in-game (SaveData write + ChangeClothes)
      var items: [UIMenuElement] = []
      var placed = false
      if let m = gameMenuModel {
-         for section in m.sections {
--            var rows: [UIMenuElement] = section == "Controls" ? [layout, padSettings, hudSettings] : []
-+            var rows: [UIMenuElement] = section == "Controls" ? [layout, padSettings, hudSettings, costumeSettings] : []
-             if section == "Controls" { placed = true }
-             for s in m.rows(in: section) where (s.kind == "choice" || s.kind == "toggle") && dm_setting_live(s.env, nil) { rows.append(gameMenuRow(m, s)) }
-             if !rows.isEmpty { items.append(UIMenu(options: .displayInline, children: rows)) }
-         }
-     }
--    if !placed { items.insert(UIMenu(options: .displayInline, children: [layout, padSettings, hudSettings]), at: 0) }
-+    if !placed { items.insert(UIMenu(options: .displayInline, children: [layout, padSettings, hudSettings, costumeSettings]), at: 0) }
-     items.append(Unmanaged<UIMenu>.fromOpaque(dm_quit_menu()).takeRetainedValue())   // Quit <game>, last and on its own: it opens the quit prompt (front_ios.m)
-     return items
- }
-
-diff --git a/dm/ios/Sources/Launcher.swift b/dm/ios/Sources/Launcher.swift
-index 2225ffe..df9fabd 100644
---- a/dm/ios/Sources/Launcher.swift
-+++ b/dm/ios/Sources/Launcher.swift
-@@ -246,12 +246,12 @@
- }
- 
- /// A character's promo art (0188): the official 3D renders bundled in LauncherBackground (char_<id>.png). Loaded the same way as the poster art.
--private func dmCharImage(_ name: String) -> UIImage? {
-+func dmCharImage(_ name: String) -> UIImage? {
-     UIImage(named: name, in: Bundle(for: LauncherModel.self), compatibleWith: nil)
- }
- 
- /// An outfit's real 3D render (0201): the character in T-pose wearing it, rendered in Blender from the game's own models and bundled in LauncherBackground as of_<character>_<ItemName>.png (transparent background). Replaces the 8-bit dot-art icons (0194, extracted from the RomFS *2D.szs) — the user wants the cards to look like the flat-grid mockup, a real render, not pixel icons. UIImage(named:) finds the file the Sources glob bundles at the bundle root. Returns nil when the render is missing; the card then shows the Chinese name in text.
--private func dmOutfitImage(_ name: String) -> UIImage? {
-+func dmOutfitImage(_ name: String) -> UIImage? {
-     UIImage(named: name, in: Bundle(for: LauncherModel.self), compatibleWith: nil)
- }
- 
-@@ -261,12 +261,12 @@
- /// multiply blend only darkens a little). Returns nil when the tile is
- /// missing — the cartridge then renders flat, which is still the v4 look
- /// minus grain.
--private func dmGrainImage() -> UIImage? {
-+func dmGrainImage() -> UIImage? {
-     UIImage(named: "dm_grain_noise", in: Bundle(for: LauncherModel.self), compatibleWith: nil)
- }
- 
- // Caps (50)
--private let dmOutfitCaps: [(id: String, name: String)] = [
-+let dmOutfitCaps: [(id: String, name: String)] = [
-     ("Mario64", "64"),
-     ("Mario64Metal", "\u{91d1}\u{5c5e}\u{9a6c}\u{529b}\u{6b27}"),
-     ("MarioAloha", "\u{963f}\u{7f57}\u{54c8}"),
-@@ -320,7 +320,7 @@
- ]
- 
- // Clothes (52)
--private let dmOutfitClothes: [(id: String, name: String)] = [
-+let dmOutfitClothes: [(id: String, name: String)] = [
-     ("Mario64", "64"),
-     ("Mario64Metal", "\u{91d1}\u{5c5e}\u{9a6c}\u{529b}\u{6b27}"),
-     ("MarioAloha", "\u{963f}\u{7f57}\u{54c8}"),
-@@ -376,7 +376,7 @@
- ]
- 
- // Wario's costumes with a dot-art icon (0194): 8 of his 10. Captain and High have no *2D.szs in RomFS, so no icon exists and the picker does not offer them (never invent one). The id is the Mario-prefixed ItemName the host redirect expects (it swaps the prefix for the picked character); the icon is Wario's own dot art, so the card shows what Wario will wear.
--private let dmWarioOutfits: [(id: String, name: String)] = [
-+let dmWarioOutfits: [(id: String, name: String)] = [
-     ("Mario64", "64"),
-     ("MarioColorClassic", "\u{7ecf}\u{5178}"),
-     ("MarioColorGold", "\u{91d1}\u{8272}"),
-@@ -388,14 +388,14 @@
- ]
- 
- /// One outfit in the grid (0194, 0201): `id` is the value written to DmCharSelect.cap / DmCharSelect.clothes (a Mario-prefixed ItemName, or "default" for the character's own default part); `image` is the bundled real-render filename (of_<character>_<id>.png, nil when no render exists — the card then shows the name in text); `name` is the Chinese label on the card (the game's own ItemCloth.msbt name, suffix stripped).
--private struct DeckItem: Identifiable {
-+struct DeckItem: Identifiable {
-     let id: String
-     let image: String?
-     let name: String
- }
- 
- /// The render filename for an outfit id (0205): the ids are Mario-prefixed ItemNames ("Mario64"), but the renders are named of_<character>_<bare>.png ("of_mario_64.png") — strip the "Mario" prefix. Without this every card looked up "of_mario_Mario64", found nothing, and fell back to a text-only card; only "default" worked, because its id is literally "default" (V1.3.44 device report).
--private func dmOutfitImageName(character: String, id: String) -> String {
-+func dmOutfitImageName(character: String, id: String) -> String {
-     let base = id.hasPrefix("Mario") ? String(id.dropFirst(5)) : id
-     return "of_\(character)_" + base
- }
-@@ -403,14 +403,14 @@
- /// The outfit's English code for the cartridge (0227, v4 prototype):
- /// the spine's vertical text and the label's typewriter subtitle, e.g.
- /// "MARIO HAKAMA"; "MARIO DEFAULT" for the default card.
--private func dmOutfitENCode(_ id: String) -> String {
-+func dmOutfitENCode(_ id: String) -> String {
-     if id == "default" { return "MARIO DEFAULT" }
-     let bare = id.hasPrefix("Mario") ? String(id.dropFirst(5)) : id
-     return "MARIO " + bare.uppercased()
- }
- 
- /// The grid's list for a character and a slot (0194, 0201, 0226). The first entry is always "default". Mario gets all 50 caps + 52 clothes; Luigi gets Mario's full set too (0226: he is a 28-bone Mario-skeleton reskin -- Mario body geometry + Luigi head -- so the Mario renders and the Mario body reskins serve him, and the host write makes the pick stick); Wario gets his 8 costumes in each slot; Peach, Pauline and Toad get default only for now. The card image is the real render of_<character>_<id>.png; the default card uses of_<character>_default (only Mario's exists — the rest fall back to a text-only card).
--private func dmDeckItems(character: String, caps: Bool) -> [DeckItem] {
-+func dmDeckItems(character: String, caps: Bool) -> [DeckItem] {
-     var items: [DeckItem] = [DeckItem(id: "default", image: "of_\(character)_default", name: "\u{9ed8}\u{8ba4}")]
-     switch character {
-     case "mario", "luigi":
-@@ -427,7 +427,7 @@
- }
- 
- /// The holographic foil (0194, Duel Masters card style): a rainbow wash with a white glint that sweeps across, animated on device. The gradient is static on every card; the glint only animates on the front card, so the deck does not shimmer all over. The card clips it to its rounded shape.
--private struct FoilBackground: View {
-+struct FoilBackground: View {
-     let animated: Bool
-     @State private var glint: CGFloat = -1.2
- 
-@@ -461,7 +461,7 @@
- /// preview lives in CharacterPickerView: every tap, tab switch and character
- /// change reports the current item through onSelect, so the hero shows the
- /// last-tapped outfit's render.
--private struct OutfitGridView: View {
-+struct OutfitGridView: View {
-     let characterId: String
-     let characterName: String
-     let scale: CGFloat
-@@ -491,6 +491,12 @@
-             clothes = item.id
-             UserDefaults.standard.set(item.id, forKey: "DmCharSelect.clothes")
-         }
-+        // 0246: push the pick to the host at once (the in-game picker
-+        // applies it on the next presented frame; the launcher pick is
-+        // picked up the same way). Before the game starts this only
-+        // updates the environment; the host acts once the game presents.
-+        dm_char_select_apply_saved()
-+        dm_costume_apply_now()
-         onSelect(item)
-     }
- 
-@@ -605,7 +611,7 @@
- 
- /// The grain tile as a view (0227): the noise image at a low opacity
- /// with a blend mode. The caller clips it to its shape.
--private struct DmGrain: View {
-+struct DmGrain: View {
-     let opacity: Double
-     let blendMode: BlendMode
- 
-@@ -639,7 +645,7 @@
- /// threshold) is clamped to one step from the card centered at release.
- /// `startX` is the content x of item 0's center: the leading padding
- /// centers the first card too, so it is max(cardWidth/2, viewport/2).
--private struct DmCartridgeDetentBehavior: ScrollTargetBehavior {
-+struct DmCartridgeDetentBehavior: ScrollTargetBehavior {
-     let pitch: CGFloat
-     let cardWidth: CGFloat
-     let itemCount: Int
-@@ -660,7 +666,7 @@
-     }
- }
- 
--private struct CartridgeCoverFlowView: View {
-+struct CartridgeCoverFlowView: View {
-     let characterId: String
-     let characterName: String
-     let scale: CGFloat
-@@ -702,6 +708,12 @@
-             clothes = item.id
-             UserDefaults.standard.set(item.id, forKey: "DmCharSelect.clothes")
-         }
-+        // 0246: push the pick to the host at once (the in-game picker
-+        // applies it on the next presented frame; the launcher pick is
-+        // picked up the same way). Before the game starts this only
-+        // updates the environment; the host acts once the game presents.
-+        dm_char_select_apply_saved()
-+        dm_costume_apply_now()
-         onSelect(item)
-     }
- 
-@@ -1186,7 +1198,7 @@
- }
- 
- /// The character picker (0194, 0201, 0209, 0226, in the box): the hero on the left and the outfit picker on the right, the six character cards in a row at the bottom. The choice is saved to DmCharSelect.character (NSUserDefaults), which dm_char_select_apply_saved reads at startup before the game starts, so the next launch plays as the picked character. The roster is Mario / Luigi / Wario / Peach / Pauline / Toad; the hero and the picker follow the pick. Pauline and Toad need their model patches (0193) to play in-game — the picker itself only writes the name. The hero is a live preview (0226): it shows the last-tapped outfit's render, and the character promo art for "default" or before any tap. Cap + clothes cannot be composited (the renders are single-item), so the hero shows one item at a time.
--private struct CharacterPickerView: View {
-+struct CharacterPickerView: View {
-     let scale: CGFloat
-     @State private var selected: String = UserDefaults.standard.string(forKey: "DmCharSelect.character") ?? "mario"
-     @State private var heroOutfitImage: String? = nil   // nil = the character promo art; otherwise an outfit render name
-@@ -1271,6 +1283,11 @@
-                     Button {
-                         selected = c.id
-                         UserDefaults.standard.set(c.id, forKey: "DmCharSelect.character")
-+                        // 0246: update the environment at once, so the
-+                        // character redirect applies the new character at
-+                        // the next kingdom entry (the character itself is
-+                        // not changed in-game; only the costume is).
-+                        dm_char_select_apply_saved()
-                     } label: {
-                         VStack(spacing: 4 * scale) {
-                             if let img = dmCharImage(c.image) {
-
 diff --git a/dm/ios/Sources/InGameCostumePicker.swift b/dm/ios/Sources/InGameCostumePicker.swift
 new file mode 100644
-index 0000000..bf90c92
+index 00000000..bf90c92c
 --- /dev/null
 +++ b/dm/ios/Sources/InGameCostumePicker.swift
 @@ -0,0 +1,71 @@
@@ -794,3 +597,6 @@ index 0000000..bf90c92
 +        .onDisappear { dmCostumePickerController = nil }
 +    }
 +}
+-- 
+2.43.0
+

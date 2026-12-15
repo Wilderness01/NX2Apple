@@ -1,26 +1,26 @@
-From 27538bb04a6077a95f88e11bf4a29b45c4a7019b Mon Sep 17 00:00:00 2001
+From 142f5503e11478e0af52972b5a3d966b254a738e Mon Sep 17 00:00:00 2001
 From: seedds <seedds@gmail.com>
 Date: Sun, 15 Nov 2026 20:57:20 +0800
-Subject: [PATCH] 0146: button settings get a show/hide eye toggle per icon
+Subject: [PATCH 043/121] 0146: button settings get a show/hide eye toggle per
+ icon
 
 ---
- dm/ios/Sources/DmGamepad.m | 99 +++++++++++++++++++++++++++++++++-----
- 1 file changed, 88 insertions(+), 11 deletions(-)
+ dm/ios/Sources/DmGamepad.m | 98 ++++++++++++++++++++++++++++++++++----
+ 1 file changed, 88 insertions(+), 10 deletions(-)
 
 diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
-index ce16625..1ac3ebb 100644
+index 53ffbb37..20ed91b4 100644
 --- a/dm/ios/Sources/DmGamepad.m
 +++ b/dm/ios/Sources/DmGamepad.m
-@@ -12,7 +12,7 @@
- //   Touch-down ownership (dm_pad_menu_takes and dm_pad_hit in DmPadGeometry.h): the menu button where it is nearer than a locked key (a view of its own, DmMenuButton), locked keys next (shoulders, − / +, L3 / R3), the jump and photo buttons next, then whichever of the diamond and the left stick has the smallest distance / grab radius (the left half holds the floating stick),
- //     then in 3D the right stick for a touch in the right third. X, ZR, R, L3, R3 and the D-pad are hidden and disabled: a touch on one of them falls through to the floating stick (left half) or the right stick (right third) instead.
- //   The player can move single controls in the shell's settings (DM_TOUCH_LAYOUT, one arrangement per layout): the geometry places each only where it fits and keeps the rest where they were.
--//   The in-game menu's "按键设置" (button settings) opens a panel above the game: tapping an icon selects it, a slider for the selected icon's own size and dragging the icons to move them, saved per icon in NSUserDefaults (DmPadLineLayout) so it survives a restart; and a slider for the glass effect's strength (0-100%, the game's own setting, NSUserDefaults DmPadGlassOpacity): 70% is the look as shipped, 100% is the deepest the glass gets.
-+//   The in-game menu's "按键设置" (button settings) opens a panel above the game: tapping an icon selects it, a slider for the selected icon's own size and dragging the icons to move them, saved per icon in NSUserDefaults (DmPadLineLayout) so it survives a restart; and a slider for the glass effect's strength (0-100%, the game's own setting, NSUserDefaults DmPadGlassOpacity): 70% is the look as shipped, 100% is the deepest the glass gets. 0146: an eye toggle in the panel hides / shows the selected icon (hidden icons are not drawn and cannot be pressed; the menu gear is never hideable, so the eye is disabled for it); while the panel is open a hidden icon is shown dimmed, so it can be tapped to unhide it.
- //   Everything hugs the edges and corners to leave the picture room; each control is one
- //   image layer (dm/ios/Sources/PadIcons/pad_line_*.png, the line set, bundled as resources):
- //   the artwork never changes on press (no pressed state), only the left stick's knob moves,
-@@ -173,11 +173,13 @@ static void pads_start(void);   // Physical controllers, below
+@@ -23,6 +23,7 @@
+ //   Physical keyboards (GCKeyboard) use the Mac key map (front_mac.m): WASD left stick, arrow keys D-pad (with Shift held: right stick), J=A K=B U=X I=Y, F/G stick presses, Q/E/Z/C = L/R/ZL/ZR, Return=+ Tab=−, [ / ] = SL/SR on a single Joy-Con, Space=shake.
+ //   Each physical controller is a player of its own (local co-op), as on the Mac: the first one connected is player 1, together with the touch gamepad and physical keyboard, the next player 2, and so on up to 8; see "Physical controllers" below.
+ //   Each icon sits on a glass disc behind it (the system's Liquid Glass on iOS 26+, a vector disc below that; 0111), so the picture shows through it; a slider in the editor sets the glass effect's strength (0-100%, NSUserDefaults DmPadGlassOpacity; 70% is the look as shipped, 100% the deepest; 0115).
++//   0146: an eye toggle in the editor hides / shows the selected icon (hidden icons are not drawn and cannot be pressed; the menu gear is never hideable); while the editor is open a hidden icon is shown dimmed, so it can be tapped to unhide it.
+ //   Shaking the phone shakes the controller (DM_BTN_SHAKE: its six-axis sensor, hle_hid.c), whichever controls are in use; see "Shaking the phone" below.
+ #import <UIKit/UIKit.h>
+ #import <GameController/GameController.h>
+@@ -341,11 +342,13 @@ static int cp_handle_key(GCKeyCode code, BOOL pressed);   // Controller applet p
      CGPoint _lCentre;                              // the floating left stick's centre: where its touch landed
      CGFloat _lineScale;                            // the legacy global size (migration default): 0.7 to 3.0, 1 is built-in; the slider no longer changes it
      CGFloat _lineSizes[E_N];                       // each movable icon's own size, 0.7 to 3.0 (NSUserDefaults DmPadLineLayout "sizes")
@@ -34,8 +34,8 @@ index ce16625..1ac3ebb 100644
      UITouch *_editTouch; int _editControl; CGPoint _editGrab, _editBase;   // the control being dragged and where its drag started
      CGPoint _panelPos[1];                          // the bar's centre as a fraction of the view, NSUserDefaults DmPadPanelPos (0116)
      BOOL _panelDragging[1];                        // a bar is being dragged now: the layout leaves its frame alone (0116)
-@@ -413,6 +415,20 @@ static void glassDiscSetOpacity(CAGradientLayer *disc, CGFloat p) {   // the fal
-     for (int b = 0; b < B_N; b++) _key[b].hidden = _tap || (fullOnly(b) && !_full) || b == B_X || b == B_ZR || b == B_R || b == B_LS || b == B_RS || b >= B_LEFT;
+@@ -797,6 +800,20 @@ static void glassDiscSetOpacity(CAGradientLayer *disc, CGFloat p) {   // the fal
+     for (int b = 0; b < B_N; b++) _key[b].hidden = _tap || b == B_X || b == B_ZR || b == B_R || b == B_LS || b == B_RS || b >= B_LEFT;
      _ring.hidden = _knob.hidden = YES;   // the floating stick is drawn only while a finger holds it (refresh)
      _jump.hidden = _photo.hidden = _tap;   // the extra buttons: jump (B) and photo (D-pad down)
 +    // 0146: a control the player hid in the button settings stays hidden (and cannot be
@@ -55,9 +55,9 @@ index ce16625..1ac3ebb 100644
      [CATransaction commit];
      [self syncGlassVisibility];   // the glass follows its control: hidden with it in the Tap layout
  }
-@@ -490,9 +506,9 @@ static int lockedKey(int c) {   // DmPadGeometry.h's control → the key it pres
-     if (_tap || _padOff || (_layout.separated && !CGRectContainsPoint(_layout.controls, p))) return YES;
-     return dm_pad_menu_takes(self.geo, _full, _layout.separated, p);
+@@ -1087,9 +1104,9 @@ static int lockedKey(int c) {   // DmPadGeometry.h's control → the key it pres
+     CGFloat kd;
+     return dm_pad_locked_at(self.geo, self.stickClicksOn, _layout.separated, p, &kd) < 0 || d < kd;
  }
 -- (uint64_t)faceAt:(CGPoint)p {   // keys under the finger in the diamond (between two keys both count)
 +- (uint64_t)faceAt:(CGPoint)p {   // keys under the finger in the diamond (between two keys both count); a hidden key cannot be pressed (0146)
@@ -67,7 +67,7 @@ index ce16625..1ac3ebb 100644
      return m;
  }
  - (uint64_t)dpadAt:(CGPoint)p {   // 8 directions: 45° each, diagonals press two keys; a small centre circle counts as none
-@@ -522,6 +538,9 @@ static int lockedKey(int c) {   // DmPadGeometry.h's control → the key it pres
+@@ -1119,6 +1136,9 @@ static int lockedKey(int c) {   // DmPadGeometry.h's control → the key it pres
      // X, ZR, R, L3, R3 and the D-pad are hidden and disabled: no touch may press them. The photo
      // button sends B_DOWN and the jump button B_B as locked keys (C_BTN, touchesBegan), so they survive.
      face &= ~(1ull << B_X);
@@ -77,16 +77,16 @@ index ce16625..1ac3ebb 100644
      dpad = 0;
      btn &= ~((1ull << B_ZR) | (1ull << B_R) | (1ull << B_LS) | (1ull << B_RS));
      int32_t ax[4] = {0};
-@@ -591,7 +610,7 @@ int front_web_touch(void);
+@@ -1254,7 +1274,7 @@ static BOOL isDirectScreenTouch(UITouch *t) {
              if (extra == 2) { [_owner setObject:@(C_BTN | (uint64_t)B_DOWN << 8) forKey:t]; continue; }
          }
-         DmPadHit hit = dm_pad_hit(self.geo, _full, _layout.separated, _tap, !_stick[0], p);   // the same geometry the controls are drawn with (the menu button took its own touches, menuTakes)
--        BOOL lineOff = hit.kind == DM_PAD_HIT_KEY && (lockedKey(hit.key) == B_ZR || lockedKey(hit.key) == B_R || lockedKey(hit.key) == B_LS || lockedKey(hit.key) == B_RS);   // ZR, R, L3 and R3 are hidden and disabled
-+        BOOL lineOff = hit.kind == DM_PAD_HIT_KEY && (lockedKey(hit.key) == B_ZR || lockedKey(hit.key) == B_R || lockedKey(hit.key) == B_LS || lockedKey(hit.key) == B_RS || [self keyUserHidden:lockedKey(hit.key)]);   // ZR, R, L3 and R3 are hidden and disabled; a key the player hid in the button settings is too (0146)
-         if (hit.kind == DM_PAD_HIT_KEY && !lineOff) { [_owner setObject:@(C_BTN | (uint64_t)lockedKey(hit.key) << 8) forKey:t]; continue; }
-         if (_tap) { game |= [self gameBegin:t]; continue; }
-         int kind = hit.kind == DM_PAD_HIT_FACE ? C_FACE : hit.kind == DM_PAD_HIT_DPAD ? C_DPAD : hit.kind == DM_PAD_HIT_STICK ? C_STICK : C_NONE, idx = 0;
-@@ -821,9 +840,9 @@ static BOOL g_hintShown;   // once per launch
+         int lkey = dm_pad_locked_at(self.geo, NO, _layout.separated, p, NULL);   // NO: L3 / R3 hidden and disabled (line skin)
+-        if (lkey >= 0 && lockedKey(lkey) != B_ZR && lockedKey(lkey) != B_R) { [_owner setObject:@(C_BTN | (uint64_t)lockedKey(lkey) << 8) forKey:t]; continue; }   // ZR / R hidden and disabled
++        if (lkey >= 0 && lockedKey(lkey) != B_ZR && lockedKey(lkey) != B_R && ![self keyUserHidden:lockedKey(lkey)]) { [_owner setObject:@(C_BTN | (uint64_t)lockedKey(lkey) << 8) forKey:t]; continue; }   // ZR / R hidden and disabled
+         // diamond, floating left stick: the diamond by distance, else the left half is the floating stick's area
+         CGFloat best = 1; int kind = C_NONE, idx = 0;
+         CGFloat f = [self faceDistanceAt:p]; if (f <= best) { best = f; kind = C_FACE; }
+@@ -1491,9 +1511,9 @@ static BOOL g_hintShown;   // once per launch
  // their radii are their own sizes.
  - (CGPoint)jumpCenter { CGPoint f = self.faceCenter; CGFloat g = self.faceGap, r = self.faceR * _lineSizes[E_Y]; CGPoint o = [self lineOffset:@"jump"]; return CGPointMake(f.x - g - 2 * r - 12 * self.u + o.x, f.y + o.y); }
  - (CGPoint)photoCenter { CGPoint f = self.faceCenter; CGFloat g = self.faceGap, r = self.faceR * _lineSizes[E_Y]; CGPoint o = [self lineOffset:@"photo"]; return CGPointMake(f.x - 2 * g - 4 * r - 24 * self.u + o.x, f.y + o.y); }
@@ -99,7 +99,7 @@ index ce16625..1ac3ebb 100644
      return 0;
  }
  
-@@ -834,6 +853,7 @@ static NSString *const k_line_layout_key = @"DmPadLineLayout";
+@@ -1504,6 +1524,7 @@ static NSString *const k_line_layout_key = @"DmPadLineLayout";
  - (void)loadLineLayout {
      _lineScale = 1;
      for (int e = 0; e < E_N; e++) _lineSizes[e] = 1;   // fresh: every icon at its built-in size
@@ -107,7 +107,7 @@ index ce16625..1ac3ebb 100644
      _lineOffsets = [NSMutableDictionary dictionary];
      NSDictionary *d = [NSUserDefaults.standardUserDefaults dictionaryForKey:k_line_layout_key];
      if (![d isKindOfClass:[NSDictionary class]]) return;
-@@ -844,6 +864,12 @@ static NSString *const k_line_layout_key = @"DmPadLineLayout";
+@@ -1514,6 +1535,12 @@ static NSString *const k_line_layout_key = @"DmPadLineLayout";
          NSNumber *v = [z isKindOfClass:[NSDictionary class]] ? z[k_lineEditKeys[e]] : nil;
          _lineSizes[e] = [v isKindOfClass:[NSNumber class]] ? fmin(fmax(v.doubleValue, 0.7), 3.0) : _lineScale;
      }
@@ -120,7 +120,7 @@ index ce16625..1ac3ebb 100644
      NSDictionary *o = d[@"offsets"];
      if ([o isKindOfClass:[NSDictionary class]]) for (NSString *name in o) {
          NSArray *v = o[name];
-@@ -856,7 +882,9 @@ static NSString *const k_line_layout_key = @"DmPadLineLayout";
+@@ -1526,7 +1553,9 @@ static NSString *const k_line_layout_key = @"DmPadLineLayout";
      for (NSString *name in _lineOffsets) { CGPoint p = [_lineOffsets[name] CGPointValue]; o[name] = @[@(p.x), @(p.y)]; }
      NSMutableDictionary *z = [NSMutableDictionary dictionary];
      for (int e = 0; e < E_N; e++) z[k_lineEditKeys[e]] = @(_lineSizes[e]);
@@ -131,7 +131,7 @@ index ce16625..1ac3ebb 100644
      [NSUserDefaults.standardUserDefaults setObject:d forKey:k_line_layout_key];
  }
  
-@@ -1000,6 +1028,10 @@ static const CGFloat k_panel_default[1][2] = {{0.30, 0.58}};   // pad: the bar's
+@@ -1670,6 +1699,10 @@ static const CGFloat k_panel_default[1][2] = {{0.30, 0.58}};   // pad: the bar's
      [_editSlider addTarget:self action:@selector(editSliderChanged:) forControlEvents:UIControlEventValueChanged];
      [_editSlider addTarget:self action:@selector(editSliderDone:) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside];
      [_editBar addSubview:_editSlider];
@@ -142,7 +142,7 @@ index ce16625..1ac3ebb 100644
      UIButton *done = [UIButton buttonWithType:UIButtonTypeSystem]; done.tag = 303;
      [done setTitle:@"完成" forState:UIControlStateNormal]; done.titleLabel.font = [UIFont boldSystemFontOfSize:15];
      [done addTarget:self action:@selector(closePadSettings) forControlEvents:UIControlEventTouchUpInside];
-@@ -1033,10 +1065,11 @@ static const CGFloat k_panel_default[1][2] = {{0.30, 0.58}};   // pad: the bar's
+@@ -1703,10 +1736,11 @@ static const CGFloat k_panel_default[1][2] = {{0.30, 0.58}};   // pad: the bar's
          CGPoint c = [self panelCentre:0 size:CGSizeMake(w, h)];
          _editBar.frame = CGRectMake(c.x - w / 2, c.y - h / 2, w, h);
      }
@@ -156,23 +156,23 @@ index ce16625..1ac3ebb 100644
      UIView *done = [_editBar viewWithTag:303]; done.frame = CGRectMake(w - doneW - 12, 8, doneW, 24);
      UIView *glass = [_editBar viewWithTag:305]; glass.frame = CGRectMake(12, 38, 32, 20);
      _glassSlider.frame = CGRectMake(48, 40, w - 48 - 12, 20);
-@@ -1046,6 +1079,7 @@ static const CGFloat k_panel_default[1][2] = {{0.30, 0.58}};   // pad: the bar's
+@@ -1716,6 +1750,7 @@ static const CGFloat k_panel_default[1][2] = {{0.30, 0.58}};   // pad: the bar's
      if (_padOff || _editing) return;
      [self reset];   // release every key and touch first, as the menu does
      _editing = YES;
 +    [self applyLayout];   // 0146: a hidden icon shows dimmed while the editor is open, so it can be tapped to unhide it
-     [self updateControlVisibility];
+     [self updateControlsVisibility];
      _editBar.hidden = NO;
      [self selectEditControl:E_A];   // A is selected by default, so the slider always has a target
-@@ -1057,6 +1091,7 @@ static const CGFloat k_panel_default[1][2] = {{0.30, 0.58}};   // pad: the bar's
+@@ -1727,6 +1762,7 @@ static const CGFloat k_panel_default[1][2] = {{0.30, 0.58}};   // pad: the bar's
      _editTouch = nil;
      [self saveLineLayout];
      [self saveGlassOpacity];
 +    [self applyLayout];   // 0146: a hidden icon hides fully once the editor is closed
-     [self updateControlVisibility];
+     [self updateControlsVisibility];
      _editBar.hidden = YES;
      [self setNeedsLayout];
-@@ -1070,6 +1105,26 @@ static const CGFloat k_panel_default[1][2] = {{0.30, 0.58}};   // pad: the bar's
+@@ -1740,6 +1776,26 @@ static const CGFloat k_panel_default[1][2] = {{0.30, 0.58}};   // pad: the bar's
      (void)s;
      [self saveLineLayout];
  }
@@ -199,7 +199,7 @@ index ce16625..1ac3ebb 100644
  - (void)glassSliderChanged:(UISlider *)s {   // the glass slider: the effect's strength, live
      _glassOpacity = s.value / 100;
      [self applyGlassOpacity];
-@@ -1082,8 +1137,9 @@ static const CGFloat k_panel_default[1][2] = {{0.30, 0.58}};   // pad: the bar's
+@@ -1752,8 +1808,9 @@ static const CGFloat k_panel_default[1][2] = {{0.30, 0.58}};   // pad: the bar's
      if (e < 0 || e >= E_N) return;
      _editSelected = e;
      _editSlider.value = _lineSizes[e];
@@ -210,7 +210,7 @@ index ce16625..1ac3ebb 100644
      [self layoutEditHighlight];
  }
  - (void)layoutEditHighlight {   // the ring around the selected icon while the editor is open
-@@ -1098,6 +1154,27 @@ static const CGFloat k_panel_default[1][2] = {{0.30, 0.58}};   // pad: the bar's
+@@ -1768,6 +1825,27 @@ static const CGFloat k_panel_default[1][2] = {{0.30, 0.58}};   // pad: the bar's
      setPath(_editHighlight, circlePath(CGPointMake(r, r), r - 1));
      [CATransaction commit];
  }

@@ -1,29 +1,26 @@
-From 1e9db9f2f318a207aff7d802888faac4516a2b36 Mon Sep 17 00:00:00 2001
+From 08477d662b75b4f4366948c6238045e4a242e80c Mon Sep 17 00:00:00 2001
 From: seedds <seedds@gmail.com>
 Date: Wed, 11 Nov 2026 09:50:39 +0000
-Subject: [PATCH] Pad: real Liquid Glass behind the line icons, vector disc
- below iOS 26 (0111)
+Subject: [PATCH 009/121] Pad: real Liquid Glass behind the line icons, vector
+ disc below iOS 26 (0111)
 
 ---
- dm/ios/Sources/DmGamepad.m | 116 ++++++++++++++++++++++++++++++++++++-
- 1 file changed, 115 insertions(+), 1 deletion(-)
+ dm/ios/Sources/DmGamepad.m | 113 +++++++++++++++++++++++++++++++++++++
+ 1 file changed, 113 insertions(+)
 
 diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
-index 5c71926..5b6052c 100644
+index 7e5b93c2..526e9bd4 100644
 --- a/dm/ios/Sources/DmGamepad.m
 +++ b/dm/ios/Sources/DmGamepad.m
-@@ -16,7 +16,9 @@
- //   Everything hugs the edges and corners to leave the picture room; each control is one
- //   image layer (dm/ios/Sources/PadIcons/pad_line_*.png, the line set, bundled as resources):
- //   the artwork never changes on press (no pressed state), only the left stick's knob moves,
--//   nothing redraws the whole screen. Where each control sits is DmPadGeometry.h (pure, tested
-+//   nothing redraws the whole screen. Each icon sits on a glass disc behind it (the system's
-+//   Liquid Glass on iOS 26+, a vector disc below that), so the picture shows through it.
-+//   Where each control sits is DmPadGeometry.h (pure, tested
- //   on the Mac); the player picks the size there through DM_TOUCH_SIZE (small, medium, large;
- //   a size that does not fit the screen moves toward medium) and the left stick's place through
- //   DM_TOUCH_STICK (corner, higher, inward).
-@@ -46,6 +48,7 @@
+@@ -22,6 +22,7 @@
+ //   The virtual gamepad (all but the menu button) hides while a physical controller is connected, and after a mapped physical keyboard key press until a direct screen touch or keyboard disconnect; unclaimed touches go to the game only when a local game viewport exists. Physical controllers keep every button (D-pad and right stick included) and map by position: bottom = B, right = A, left = Y, top = X (same positions as on a Switch controller); a Nintendo pad maps by its labels (pad_apple.h).
+ //   Physical keyboards (GCKeyboard) use the Mac key map (front_mac.m): WASD left stick, arrow keys D-pad (with Shift held: right stick), J=A K=B U=X I=Y, F/G stick presses, Q/E/Z/C = L/R/ZL/ZR, Return=+ Tab=−, [ / ] = SL/SR on a single Joy-Con, Space=shake.
+ //   Each physical controller is a player of its own (local co-op), as on the Mac: the first one connected is player 1, together with the touch gamepad and physical keyboard, the next player 2, and so on up to 8; see "Physical controllers" below.
++//   Each icon sits on a glass disc behind it (the system's Liquid Glass on iOS 26+, a vector disc below that; 0111), so the picture shows through it.
+ //   Shaking the phone shakes the controller (DM_BTN_SHAKE: its six-axis sensor, hle_hid.c), whichever controls are in use; see "Shaking the phone" below.
+ #import <UIKit/UIKit.h>
+ #import <GameController/GameController.h>
+@@ -48,6 +49,7 @@
  
  enum { B_A = 0, B_B, B_X, B_Y, B_LS, B_RS, B_L, B_R, B_ZL, B_ZR, B_PLUS, B_MINUS, B_LEFT, B_UP, B_RIGHT, B_DOWN, B_N };
  enum { E_A = 0, E_B, E_Y, E_ZL, E_L, E_MINUS, E_PLUS, E_JUMP, E_PHOTO, E_N };   // the movable controls (the button editor); others are hidden (X, ZR, R, L3, R3, D-pad), fixed (the menu) or floating (the stick)
@@ -31,7 +28,7 @@ index 5c71926..5b6052c 100644
  static NSString *const k_lineEditKeys[E_N] = {@"a", @"b", @"y", @"zl", @"l", @"minus", @"plus", @"jump", @"photo"};   // the NSUserDefaults offsets' keys
  enum { C_NONE = 0, C_STICK, C_DPAD, C_FACE, C_BTN, C_GAME };   // which control a touch holds; C_GAME: none, the touch goes to the game's touch screen (finger slot << 8)
  
-@@ -162,6 +165,8 @@ static void pads_start(void);   // Physical controllers, below
+@@ -331,6 +333,8 @@ static int cp_handle_key(GCKeyCode code, BOOL pressed);   // Controller applet p
      CALayer *_key[B_N];                            // one image layer per key (line icons; hidden keys carry a placeholder, never shown)
      CAShapeLayer *_ring, *_knob;                   // the left stick: the upstream default vector ring + knob (the knob moves; the stick floats, drawn only while held)
      CALayer *_jump, *_photo;                       // the extra buttons: jump (B) and photo (D-pad down)
@@ -40,7 +37,7 @@ index 5c71926..5b6052c 100644
      CGPoint _lCentre;                              // the floating left stick's centre: where its touch landed
      CGFloat _lineScale;                            // the icons' size (the editor's size slider): 0.7 to 1.4, 1 is built-in
      NSMutableDictionary<NSString *, NSValue *> *_lineOffsets;   // the drag offsets, points from each control's built-in centre (NSUserDefaults DmPadLineLayout)
-@@ -236,6 +241,49 @@ static CGPathRef circlePath(CGPoint c, CGFloat r) { return CGPathCreateWithEllip
+@@ -445,6 +449,49 @@ static CGPathRef circlePath(CGPoint c, CGFloat r) { return CGPathCreateWithEllip
  static void setPath(CAShapeLayer *l, CGPathRef p) { l.path = p; l.shadowPath = p; CGPathRelease(p); }
  static BOOL fullOnly(int b) { return b == B_LS || b == B_RS || b >= B_LEFT; }   // keys shown only in the 3D layout
  
@@ -90,10 +87,10 @@ index 5c71926..5b6052c 100644
  - (instancetype)initWithFrame:(CGRect)f {
      if ((self = [super initWithFrame:f])) {
          _layout = dm_layout(self.bounds, UIEdgeInsetsZero, NO, CGRectNull, DM_PICTURE_16_9);   // until the front end arranges it
-@@ -266,6 +314,19 @@ static BOOL fullOnly(int b) { return b == B_LS || b == B_RS || b >= B_LEFT; }
+@@ -486,6 +533,19 @@ static BOOL fullOnly(int b) { return b == B_LS || b == B_RS || b >= B_LEFT; }
              k_idle = [UIColor colorWithWhite:1 alpha:0.14]; k_on = [UIColor colorWithWhite:1 alpha:0.45]; k_line = [UIColor colorWithWhite:1 alpha:0.38];
-             k_ringFill = [UIColor colorWithWhite:1 alpha:0.06];
-         });
+             k_ringFill = [UIColor colorWithWhite:1 alpha:0.06]; k_text = [UIColor colorWithWhite:1 alpha:0.6]; k_textOn = [UIColor colorWithWhite:0 alpha:0.7];
+         }
 +        // Liquid Glass (0111): the real glass views go in first, so the controls' layer
 +        // (added next) sits on top of them and the glass stays behind the icons.
 +        if (@available(iOS 26.0, *)) {
@@ -110,10 +107,10 @@ index 5c71926..5b6052c 100644
          _controls = [CALayer layer]; [self.layer addSublayer:_controls];
          _ring = shape(_controls); _ring.fillColor = k_ringFill.CGColor;   // the upstream default vector stick (no image)
          _knob = shape(_controls);
-@@ -283,6 +344,16 @@ static BOOL fullOnly(int b) { return b == B_LS || b == B_RS || b >= B_LEFT; }
-         __weak DmGamepad *weakSelf = self;
-         [_menu addAction:[UIAction actionWithHandler:^(UIAction *a) { (void)a; [weakSelf reset]; }] forControlEvents:UIControlEventMenuActionTriggered];   // the menu opens: release every key and touch first
-         [self addSubview:_menu];
+@@ -530,6 +590,16 @@ static BOOL fullOnly(int b) { return b == B_LS || b == B_RS || b >= B_LEFT; }
+         else _menuMode = DmMenuModeDim;
+         _menu.hidden = _menuMode == DmMenuModeOff;   // read once per start: the gear is the only way into the in-game menu, so that menu does not offer this switch
+         [self showMenu];
 +        if (!_glassView[0]) {   // below iOS 26 (no real glass): the vector glass discs, each below its icon layer (the menu's below the menu's layer)
 +            for (int g = 0; g < G_N; g++) {
 +                CAGradientLayer *disc = glassDiscLayer();
@@ -127,18 +124,18 @@ index 5c71926..5b6052c 100644
          const char *hint = getenv("DM_TOUCH_HINT");   // the shell passes the player's language; empty turns the hint off
          _hintWords = hint ? [NSString stringWithUTF8String:hint] : @"Right stick: drag here";
          _hint = [CALayer layer]; _hint.backgroundColor = [UIColor colorWithWhite:0 alpha:0.5].CGColor; _hint.opacity = 0; _hint.hidden = YES;
-@@ -309,6 +380,7 @@ static BOOL fullOnly(int b) { return b == B_LS || b == B_RS || b >= B_LEFT; }
+@@ -694,6 +764,7 @@ static BOOL fullOnly(int b) { return b == B_LS || b == B_RS || b >= B_LEFT; }
      _ring.hidden = _knob.hidden = YES;   // the floating stick is drawn only while a finger holds it (refresh)
      _jump.hidden = _photo.hidden = _tap;   // the extra buttons: jump (B) and photo (D-pad down)
      [CATransaction commit];
 +    [self syncGlassVisibility];   // the glass follows its control: hidden with it in the Tap layout
  }
- - (int)padLayout { return _tap ? 2 : _full ? 1 : 0; }
- - (void)setPadLayout:(int)l {   // the in-game menu's pick: release every touch first (no key stays held), save, lay out again
-@@ -560,6 +632,11 @@ static CGRect growRect(CGRect r, CGFloat fill) {   // grow a rect about its cent
-     _photo.frame = growRect(squareFrame([self photoCenter], 2 * [self extraR]), DM_PAD_LINE_FILL);
-     CGFloat mr = self.geo->swapR; CGPoint mc = self.menuCenter;
+ - (BOOL)tapMode { return _tap; }
+ - (void)setTapMode:(BOOL)on {   // the in-game menu's pick: release every touch first (no key stays held), save, lay out again
+@@ -1229,6 +1300,11 @@ static CGRect growRect(CGRect r, CGFloat fill) {   // grow a rect about its cent
+     }
      _menu.frame = growRect(squareFrame(mc, 2 * mr), k_padMenuFill); _menu.layer.cornerRadius = _menu.frame.size.width / 2;
+     _menu.layer.shadowPath = [UIBezierPath bezierPathWithOvalInRect:_menu.bounds].CGPath;
 +    for (int g = 0; g < G_N; g++) {   // the glass follows its button: the same centre and size, through the size slider and drags (the geometry already carries them)
 +        CGRect f = [self glassFrame:g];
 +        if (_glassView[g]) { _glassView[g].frame = f; _glassView[g].layer.cornerRadius = f.size.width / 2; }
@@ -147,7 +144,7 @@ index 5c71926..5b6052c 100644
      setPath(_ring, circlePath([self stickCentre:0], [self stickR:0]));   // the floating stick's ring (refresh moves it only while held)
      CGFloat k = self.geo->knobR; _knob.bounds = CGRectMake(0, 0, 2 * k, 2 * k);
      setPath(_knob, circlePath(CGPointMake(k, k), k));
-@@ -571,6 +648,42 @@ static CGRect growRect(CGRect r, CGFloat fill) {   // grow a rect about its cent
+@@ -1242,6 +1318,42 @@ static CGRect growRect(CGRect r, CGFloat fill) {   // grow a rect about its cent
      [self refresh];
  }
  
@@ -190,14 +187,14 @@ index 5c71926..5b6052c 100644
  // ---- The right-stick hint ----
  // The 3D layout's right stick is not drawn (it answers anywhere in the right third), and players read the layout as having none (GitHub issues #347, #414).
  // So the first time the 3D layout shows in a launch, a few words say where it is, for two seconds, then fade. Words only: a ring or a knob would read as
-@@ -882,6 +995,7 @@ static BOOL pads_slotted(GCController *gone) {
- - (void)updateControlVisibility {
-     _controls.hidden = _padOff;
-     _menu.hidden = _editing || (_padOff && _layout.onTV);   // the gear stays hidden while the button editor is open
+@@ -1463,6 +1575,7 @@ static NSString *const k_line_layout_key = @"DmPadLineLayout";
+     _padOff = hidden;
+     _controls.hidden = hidden;
+     _menu.hidden = _menuMode == DmMenuModeOff || _editing;   // the gear stays hidden while the button editor is open
 +    [self syncGlassVisibility];   // the glass hides with the whole touch pad while a controller is in use
- }
- - (void)padsChanged:(NSNotification *)note {
-     GCController *c = note.object, *gone = [note.name isEqual:GCControllerDidDisconnectNotification] ? c : nil;
+     if (_menu.hidden || !_padConnected) [self hidePadHintNow];
+     else if (changed) [self showMenu];
+     if (changed) {
 -- 
 2.43.0
 

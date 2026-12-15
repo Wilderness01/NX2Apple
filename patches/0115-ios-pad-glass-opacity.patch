@@ -1,27 +1,27 @@
-From 9387e80facf9e1b3eeb0a38da1478f793528f5a7 Mon Sep 17 00:00:00 2001
+From 6ce14c1ec2806286c47b7a39f2eadb559a9c8048 Mon Sep 17 00:00:00 2001
 From: seedds <seedds@gmail.com>
 Date: Wed, 11 Nov 2026 12:41:52 +0000
-Subject: [PATCH] Pad: a glass-effect strength slider in the button settings
- (0115)
+Subject: [PATCH 012/121] Pad: a glass-effect strength slider in the button
+ settings (0115)
 
 ---
  dm/ios/Sources/DmGamepad.m | 119 +++++++++++++++++++++++++++++++++----
  1 file changed, 107 insertions(+), 12 deletions(-)
 
 diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
-index ad01379..dd71af1 100644
+index b7b9c914..d7ea8c33 100644
 --- a/dm/ios/Sources/DmGamepad.m
 +++ b/dm/ios/Sources/DmGamepad.m
-@@ -12,7 +12,7 @@
- //   Touch-down ownership (dm_pad_menu_takes and dm_pad_hit in DmPadGeometry.h): the menu button where it is nearer than a locked key (a view of its own, DmMenuButton), locked keys next (shoulders, − / +, L3 / R3), the jump and photo buttons next, then whichever of the diamond and the left stick has the smallest distance / grab radius (the left half holds the floating stick),
- //     then in 3D the right stick for a touch in the right third. X, ZR, R, L3, R3 and the D-pad are hidden and disabled: a touch on one of them falls through to the floating stick (left half) or the right stick (right third) instead.
- //   The player can move single controls in the shell's settings (DM_TOUCH_LAYOUT, one arrangement per layout): the geometry places each only where it fits and keeps the rest where they were.
--//   The in-game menu's "按键设置" (button settings) opens a panel above the game: tapping an icon selects it, a slider for the selected icon's own size and dragging the icons to move them, saved per icon in NSUserDefaults (DmPadLineLayout) so it survives a restart. See "The line skin" below.
-+//   The in-game menu's "按键设置" (button settings) opens a panel above the game: tapping an icon selects it, a slider for the selected icon's own size and dragging the icons to move them, saved per icon in NSUserDefaults (DmPadLineLayout) so it survives a restart; and a slider for the glass effect's strength (0-100%, the game's own setting, NSUserDefaults DmPadGlassOpacity): 70% is the look as shipped, 100% is the deepest the glass gets.
- //   Everything hugs the edges and corners to leave the picture room; each control is one
- //   image layer (dm/ios/Sources/PadIcons/pad_line_*.png, the line set, bundled as resources):
- //   the artwork never changes on press (no pressed state), only the left stick's knob moves,
-@@ -168,6 +168,8 @@ static void pads_start(void);   // Physical controllers, below
+@@ -22,7 +22,7 @@
+ //   The virtual gamepad (all but the menu button) hides while a physical controller is connected, and after a mapped physical keyboard key press until a direct screen touch or keyboard disconnect; unclaimed touches go to the game only when a local game viewport exists. Physical controllers keep every button (D-pad and right stick included) and map by position: bottom = B, right = A, left = Y, top = X (same positions as on a Switch controller); a Nintendo pad maps by its labels (pad_apple.h).
+ //   Physical keyboards (GCKeyboard) use the Mac key map (front_mac.m): WASD left stick, arrow keys D-pad (with Shift held: right stick), J=A K=B U=X I=Y, F/G stick presses, Q/E/Z/C = L/R/ZL/ZR, Return=+ Tab=−, [ / ] = SL/SR on a single Joy-Con, Space=shake.
+ //   Each physical controller is a player of its own (local co-op), as on the Mac: the first one connected is player 1, together with the touch gamepad and physical keyboard, the next player 2, and so on up to 8; see "Physical controllers" below.
+-//   Each icon sits on a glass disc behind it (the system's Liquid Glass on iOS 26+, a vector disc below that; 0111), so the picture shows through it.
++//   Each icon sits on a glass disc behind it (the system's Liquid Glass on iOS 26+, a vector disc below that; 0111), so the picture shows through it; a slider in the editor sets the glass effect's strength (0-100%, NSUserDefaults DmPadGlassOpacity; 70% is the look as shipped, 100% the deepest; 0115).
+ //   Shaking the phone shakes the controller (DM_BTN_SHAKE: its six-axis sensor, hle_hid.c), whichever controls are in use; see "Shaking the phone" below.
+ #import <UIKit/UIKit.h>
+ #import <GameController/GameController.h>
+@@ -336,6 +336,8 @@ static int cp_handle_key(GCKeyCode code, BOOL pressed);   // Controller applet p
      CALayer *_jump, *_photo;                       // the extra buttons: jump (B) and photo (D-pad down)
      UIVisualEffectView *_glassView[G_N];           // iOS 26+: the real Liquid Glass behind each icon (nil below iOS 26)
      CAGradientLayer *_glassDisc[G_N];              // below iOS 26: a vector glass disc drawn in code (nil on iOS 26+)
@@ -30,7 +30,7 @@ index ad01379..dd71af1 100644
      CGPoint _lCentre;                              // the floating left stick's centre: where its touch landed
      CGFloat _lineScale;                            // the legacy global size (migration default): 0.7 to 3.0, 1 is built-in; the slider no longer changes it
      CGFloat _lineSizes[E_N];                       // each movable icon's own size, 0.7 to 3.0 (NSUserDefaults DmPadLineLayout "sizes")
-@@ -175,7 +177,7 @@ static void pads_start(void);   // Physical controllers, below
+@@ -343,7 +345,7 @@ static int cp_handle_key(GCKeyCode code, BOOL pressed);   // Controller applet p
      CAShapeLayer *_editHighlight;                  // the ring around the selected icon while the editor is open
      NSMutableDictionary<NSString *, NSValue *> *_lineOffsets;   // the drag offsets, points from each control's built-in centre (NSUserDefaults DmPadLineLayout)
      BOOL _editing;                                 // the button editor is open: touches drag controls instead of pressing them
@@ -39,7 +39,7 @@ index ad01379..dd71af1 100644
      UITouch *_editTouch; int _editControl; CGPoint _editGrab, _editBase;   // the control being dragged and where its drag started
      DmPadGeo _geoLine;                             // the geometry with the editor's size and drag offsets applied
      CALayer *_hint; CATextLayer *_hintText; NSString *_hintWords;   // the 3D layout's right-stick hint: words only, once per launch (see "The right-stick hint")
-@@ -256,9 +258,18 @@ static BOOL fullOnly(int b) { return b == B_LS || b == B_RS || b >= B_LEFT; }
+@@ -464,9 +466,18 @@ static BOOL fullOnly(int b) { return b == B_LS || b == B_RS || b >= B_LEFT; }
  // the button's own circle (the icon layer's frame is the same square grown by 1/fill).
  // Hidden keys (ZR, R, X, the D-pad, L3 / R3) and the floating stick get no glass.
  // Every UIGlassEffect reference sits inside if (@available(iOS 26.0, *)): the type exists
@@ -60,7 +60,7 @@ index ad01379..dd71af1 100644
  static CGPathRef glassCirclePath(CGRect r) { return CGPathCreateWithEllipseInRect(r, NULL); }
  static void setGlassPath(CAShapeLayer *l, CGPathRef p) { l.path = p; CGPathRelease(p); }
  static CGPathRef glassArcPath(CGRect r, CGFloat a0, CGFloat a1) {   // an arc of the circle, inset so the stroke sits inside the rim; angles in radians, 270 is the top
-@@ -287,6 +298,20 @@ static void glassDiscLayout(CAGradientLayer *disc, CGRect frame) {   // the disc
+@@ -495,6 +506,20 @@ static void glassDiscLayout(CAGradientLayer *disc, CGRect frame) {   // the disc
      setGlassPath((CAShapeLayer *)disc.sublayers[1], glassArcPath(b, 195 * M_PI / 180, 345 * M_PI / 180));   // the top highlight
      setGlassPath((CAShapeLayer *)disc.sublayers[2], glassArcPath(b, 15 * M_PI / 180, 165 * M_PI / 180));   // the bottom shade
  }
@@ -81,15 +81,15 @@ index ad01379..dd71af1 100644
  
  - (instancetype)initWithFrame:(CGRect)f {
      if ((self = [super initWithFrame:f])) {
-@@ -312,6 +337,7 @@ static void glassDiscLayout(CAGradientLayer *disc, CGRect frame) {   // the disc
-         }
+@@ -532,6 +557,7 @@ static void glassDiscLayout(CAGradientLayer *disc, CGRect frame) {   // the disc
          _owner = [NSMapTable strongToStrongObjectsMapTable]; _faceOf = [NSMapTable strongToStrongObjectsMapTable];
+         _textEditing = [NSHashTable weakObjectsHashTable];
          [self loadLineLayout];   // the editor's stored size and drag offsets, or the built-in layout
 +        [self loadGlassOpacity];   // the glass effect's strength, 0-100% (0115)
-         static dispatch_once_t once;
-         dispatch_once(&once, ^{
+         if (!k_idle) {
              // each colour carries its own low opacity instead of lowering the whole view's alpha (that would add an off-screen pass for the full-screen layer)
-@@ -358,6 +384,7 @@ static void glassDiscLayout(CAGradientLayer *disc, CGRect frame) {   // the disc
+             k_idle = [UIColor colorWithWhite:1 alpha:0.14]; k_on = [UIColor colorWithWhite:1 alpha:0.45]; k_line = [UIColor colorWithWhite:1 alpha:0.38];
+@@ -604,6 +630,7 @@ static void glassDiscLayout(CAGradientLayer *disc, CGRect frame) {   // the disc
                  _glassDisc[g] = disc;
              }
          }
@@ -97,7 +97,7 @@ index ad01379..dd71af1 100644
          const char *hint = getenv("DM_TOUCH_HINT");   // the shell passes the player's language; empty turns the hint off
          _hintWords = hint ? [NSString stringWithUTF8String:hint] : @"Right stick: drag here";
          _hint = [CALayer layer]; _hint.backgroundColor = [UIColor colorWithWhite:0 alpha:0.5].CGColor; _hint.opacity = 0; _hint.hidden = YES;
-@@ -827,10 +854,59 @@ static NSString *const k_line_layout_key = @"DmPadLineLayout";
+@@ -1497,10 +1524,59 @@ static NSString *const k_line_layout_key = @"DmPadLineLayout";
      [NSUserDefaults.standardUserDefaults setObject:d forKey:k_line_layout_key];
  }
  
@@ -159,7 +159,7 @@ index ad01379..dd71af1 100644
  // The text is Chinese: the user asked for the settings panel in Chinese (the rest of the
  // repository is English).
  - (void)buildEditBar {
-@@ -853,8 +929,16 @@ static NSString *const k_line_layout_key = @"DmPadLineLayout";
+@@ -1523,8 +1599,16 @@ static NSString *const k_line_layout_key = @"DmPadLineLayout";
      [done setTitle:@"完成" forState:UIControlStateNormal]; done.titleLabel.font = [UIFont boldSystemFontOfSize:15];
      [done addTarget:self action:@selector(closePadSettings) forControlEvents:UIControlEventTouchUpInside];
      [_editBar addSubview:done];
@@ -178,7 +178,7 @@ index ad01379..dd71af1 100644
      [_editBar addSubview:hint];
      [self addSubview:_editBar];
      _editHighlight = [CAShapeLayer layer];   // the ring around the selected icon (the slider's target): on top of the icons, hidden until the editor opens
-@@ -864,16 +948,18 @@ static NSString *const k_line_layout_key = @"DmPadLineLayout";
+@@ -1534,16 +1618,18 @@ static NSString *const k_line_layout_key = @"DmPadLineLayout";
      _editHighlight.hidden = YES;
      [_controls addSublayer:_editHighlight];
  }
@@ -200,15 +200,15 @@ index ad01379..dd71af1 100644
  }
  - (void)openPadSettings {   // the in-game menu's "按键设置": hide the gear (it cannot be tapped now), show the editor
      if (_padOff || _editing) return;
-@@ -889,6 +975,7 @@ static NSString *const k_line_layout_key = @"DmPadLineLayout";
+@@ -1559,6 +1645,7 @@ static NSString *const k_line_layout_key = @"DmPadLineLayout";
      _editing = NO;
      _editTouch = nil;
      [self saveLineLayout];
 +    [self saveGlassOpacity];
-     [self updateControlVisibility];
+     [self updateControlsVisibility];
      _editBar.hidden = YES;
      [self setNeedsLayout];
-@@ -902,12 +989,20 @@ static NSString *const k_line_layout_key = @"DmPadLineLayout";
+@@ -1572,12 +1659,20 @@ static NSString *const k_line_layout_key = @"DmPadLineLayout";
      (void)s;
      [self saveLineLayout];
  }

@@ -1,11 +1,11 @@
-From ee32dee97ec2ff6a554b7b3d62db91ee61efb0df Mon Sep 17 00:00:00 2001
+From 0c0bbf4549202925686863f035e7f27b2035bf25 Mon Sep 17 00:00:00 2001
 From: seedds <seedds@gmail.com>
 Date: Wed, 18 Nov 2026 14:22:01 +0800
-Subject: [PATCH] 0189 peach playable: split model into Mario-matching parts
+Subject: [PATCH 074/121] 0189 peach playable: split model into Mario-matching
+ parts
 
 ---
  dm/host/hle_fs.c                              |   2 +-
- dm/ios/Sources/Launcher.swift                 |   1 +
  .../Sources/LauncherBackground/char_peach.png | Bin 0 -> 358771 bytes
  dm/romfs-overlay/ObjectData/Peach.szs         | Bin 0 -> 8344231 bytes
  dm/romfs-overlay/ObjectData/PeachCap.szs      | Bin 0 -> 75850 bytes
@@ -14,7 +14,7 @@ Subject: [PATCH] 0189 peach playable: split model into Mario-matching parts
  dm/romfs-overlay/ObjectData/PeachHandL.szs    | Bin 0 -> 85345 bytes
  dm/romfs-overlay/ObjectData/PeachHandR.szs    | Bin 0 -> 85345 bytes
  dm/romfs-overlay/ObjectData/PeachHead.szs     | Bin 0 -> 8340577 bytes
- 10 files changed, 2 insertions(+), 1 deletion(-)
+ 9 files changed, 1 insertion(+), 1 deletion(-)
  create mode 100644 dm/ios/Sources/LauncherBackground/char_peach.png
  create mode 100644 dm/romfs-overlay/ObjectData/Peach.szs
  create mode 100644 dm/romfs-overlay/ObjectData/PeachCap.szs
@@ -25,10 +25,10 @@ Subject: [PATCH] 0189 peach playable: split model into Mario-matching parts
  create mode 100644 dm/romfs-overlay/ObjectData/PeachHead.szs
 
 diff --git a/dm/host/hle_fs.c b/dm/host/hle_fs.c
-index 97067e9..450ddef 100644
+index 6b403fa2..708887c7 100644
 --- a/dm/host/hle_fs.c
 +++ b/dm/host/hle_fs.c
-@@ -890,7 +890,7 @@ static int dm_char_redirect(const char *p, char *out, size_t n) {
+@@ -2060,7 +2060,7 @@ static int dm_char_redirect(const char *p, char *out, size_t n) {
          LOG("[char] fs %s kept (sel=%s)", p, sel ? sel : "(unset)");
          return 0;
      }
@@ -37,18 +37,6 @@ index 97067e9..450ddef 100644
      if (!ch) {
          LOG("[char] fs %s kept (sel=%s: unknown character)", p, sel);
          return 0;
-diff --git a/dm/ios/Sources/Launcher.swift b/dm/ios/Sources/Launcher.swift
-index d91308a..ed1f45e 100644
---- a/dm/ios/Sources/Launcher.swift
-+++ b/dm/ios/Sources/Launcher.swift
-@@ -408,6 +408,7 @@ private struct CharacterPickerView: View {
-         CharEntry(id: "mario", name: "\u{9a6c}\u{91cc}\u{5965}", image: "char_mario"),
-         CharEntry(id: "luigi", name: "\u{8def}\u{6613}\u{5409}", image: "char_luigi"),
-         CharEntry(id: "wario", name: "\u{74e6}\u{91cc}\u{5965}", image: "char_wario"),
-+        CharEntry(id: "peach", name: "\u{6843}\u{82b1}", image: "char_peach"),
-     ]
- 
-     private var current: CharEntry { roster.first(where: { $0.id == selected }) ?? roster[0] }
 diff --git a/dm/ios/Sources/LauncherBackground/char_peach.png b/dm/ios/Sources/LauncherBackground/char_peach.png
 new file mode 100644
 index 0000000000000000000000000000000000000000..db939ea7ba5f8def62848fcbd5b1b522a4eb9152

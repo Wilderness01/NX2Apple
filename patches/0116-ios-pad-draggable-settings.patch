@@ -1,18 +1,18 @@
-From 25eb802078bff2a79ca4b89ceea5e75105262b35 Mon Sep 17 00:00:00 2001
+From 3d618af99e8c46143f48d16c2fae039fa2b929fc Mon Sep 17 00:00:00 2001
 From: seedds <seedds@gmail.com>
 Date: Wed, 11 Nov 2026 15:16:10 +0000
-Subject: [PATCH] Pad: the settings panels drag anywhere and stay where left
- (0116)
+Subject: [PATCH 013/121] Pad: the settings panels drag anywhere and stay where
+ left (0116)
 
 ---
  dm/ios/Sources/DmGamepad.m | 92 +++++++++++++++++++++++++++++++++++---
  1 file changed, 85 insertions(+), 7 deletions(-)
 
 diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
-index dd71af1..062f443 100644
+index d7ea8c33..abb894e1 100644
 --- a/dm/ios/Sources/DmGamepad.m
 +++ b/dm/ios/Sources/DmGamepad.m
-@@ -143,7 +143,7 @@ void front_ios_quit_poll(void);          // front_ios.m: a controller's buttons
+@@ -299,7 +299,7 @@ void front_ios_quit_poll(void);          // front_ios.m: a controller's buttons
  int front_ios_quit_blocks_input(void);   // front_ios.m: the quit prompt has the controllers, the game gets none
  void front_ios_quit_controllers(void);   // front_ios.m: the controllers changed (it reads the Home button setting once)
  
@@ -20,8 +20,8 @@ index dd71af1..062f443 100644
 +@interface DmGamepad : UIView <UIGestureRecognizerDelegate>
  - (void)arrange:(DmLayout)layout;
  - (BOOL)menuTakes:(CGPoint)p;
- @end
-@@ -179,6 +179,8 @@ static void pads_start(void);   // Physical controllers, below
+ - (void)menuOpen:(BOOL)open;
+@@ -347,6 +347,8 @@ static int cp_handle_key(GCKeyCode code, BOOL pressed);   // Controller applet p
      BOOL _editing;                                 // the button editor is open: touches drag controls instead of pressing them
      UIView *_editBar; UISlider *_editSlider, *_glassSlider;   // the editor's bar: the size slider, the glass slider, hint and Done
      UITouch *_editTouch; int _editControl; CGPoint _editGrab, _editBase;   // the control being dragged and where its drag started
@@ -30,15 +30,15 @@ index dd71af1..062f443 100644
      DmPadGeo _geoLine;                             // the geometry with the editor's size and drag offsets applied
      CALayer *_hint; CATextLayer *_hintText; NSString *_hintWords;   // the 3D layout's right-stick hint: words only, once per launch (see "The right-stick hint")
      DmMenuButton *_menu;                           // opens the in-game menu (GameMenu.swift)
-@@ -338,6 +340,7 @@ static void glassDiscSetOpacity(CAGradientLayer *disc, CGFloat p) {   // the fal
-         _owner = [NSMapTable strongToStrongObjectsMapTable]; _faceOf = [NSMapTable strongToStrongObjectsMapTable];
+@@ -558,6 +560,7 @@ static void glassDiscSetOpacity(CAGradientLayer *disc, CGFloat p) {   // the fal
+         _textEditing = [NSHashTable weakObjectsHashTable];
          [self loadLineLayout];   // the editor's stored size and drag offsets, or the built-in layout
          [self loadGlassOpacity];   // the glass effect's strength, 0-100% (0115)
 +        [self loadPanelPos];   // the settings panels' stored places, or the default at the left, low (0116)
-         static dispatch_once_t once;
-         dispatch_once(&once, ^{
+         if (!k_idle) {
              // each colour carries its own low opacity instead of lowering the whole view's alpha (that would add an off-screen pass for the full-screen layer)
-@@ -902,8 +905,77 @@ static NSString *const k_glass_opacity_v2_key = @"DmPadGlassOpacityV2";   // the
+             k_idle = [UIColor colorWithWhite:1 alpha:0.14]; k_on = [UIColor colorWithWhite:1 alpha:0.45]; k_line = [UIColor colorWithWhite:1 alpha:0.38];
+@@ -1572,8 +1575,77 @@ static NSString *const k_glass_opacity_v2_key = @"DmPadGlassOpacityV2";   // the
      _glassTint = tint;
  }
  
@@ -118,7 +118,7 @@ index dd71af1..062f443 100644
  // selects it (a ring around it, its name in the hint line) and the slider tunes that icon's
  // own size; the glass slider tunes the Liquid Glass behind every icon, 0-100% (0115), the
  // game's own setting; the gear is hidden (it cannot be tapped now); the game keeps running behind it.
-@@ -938,8 +1010,11 @@ static NSString *const k_glass_opacity_v2_key = @"DmPadGlassOpacityV2";   // the
+@@ -1608,8 +1680,11 @@ static NSString *const k_glass_opacity_v2_key = @"DmPadGlassOpacityV2";   // the
      [_glassSlider addTarget:self action:@selector(glassSliderDone:) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside];
      [_editBar addSubview:_glassSlider];
      UILabel *hint = [[UILabel alloc] init]; hint.tag = 304; hint.numberOfLines = 2;
@@ -131,7 +131,7 @@ index dd71af1..062f443 100644
      [self addSubview:_editBar];
      _editHighlight = [CAShapeLayer layer];   // the ring around the selected icon (the slider's target): on top of the icons, hidden until the editor opens
      _editHighlight.fillColor = [UIColor colorWithWhite:1 alpha:0.08].CGColor;
-@@ -948,10 +1023,13 @@ static NSString *const k_glass_opacity_v2_key = @"DmPadGlassOpacityV2";   // the
+@@ -1618,10 +1693,13 @@ static NSString *const k_glass_opacity_v2_key = @"DmPadGlassOpacityV2";   // the
      _editHighlight.hidden = YES;
      [_controls addSublayer:_editHighlight];
  }
@@ -147,7 +147,7 @@ index dd71af1..062f443 100644
      CGFloat x = 12, doneW = 48;
      UIView *title = [_editBar viewWithTag:301]; title.frame = CGRectMake(x, 8, 80, 24); x += 88;
      UIView *size = [_editBar viewWithTag:302]; size.frame = CGRectMake(x, 8, 32, 24); x += 36;
-@@ -1002,7 +1080,7 @@ static NSString *const k_glass_opacity_v2_key = @"DmPadGlassOpacityV2";   // the
+@@ -1672,7 +1750,7 @@ static NSString *const k_glass_opacity_v2_key = @"DmPadGlassOpacityV2";   // the
      _editSelected = e;
      _editSlider.value = _lineSizes[e];
      UILabel *hint = (UILabel *)[_editBar viewWithTag:304];

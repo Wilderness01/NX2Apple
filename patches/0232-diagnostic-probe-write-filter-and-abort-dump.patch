@@ -1,8 +1,8 @@
-From 739f28d441e52fb25d487f820ce8bd411e634c09 Mon Sep 17 00:00:00 2001
+From 0da7a508c0910dc927194b7b60774e917ba5f669 Mon Sep 17 00:00:00 2001
 From: seedds <seedds@gmail.com>
 Date: Sat, 21 Nov 2026 05:44:51 +0000
-Subject: [PATCH] 0232 diagnostic: headkey probe write-time Head filter; dump
- both probe rings on the SDK abort
+Subject: [PATCH 105/121] 0232 diagnostic: headkey probe write-time Head
+ filter; dump both probe rings on the SDK abort
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -126,7 +126,7 @@ index 5bbf07f0..e6ccac01 100644
      _cbz(1, 'res_null')
      _w(LDRX(3, 1, 0x14))          # doc = [res, #0xa0]
 diff --git a/dm/host/hle_svc.c b/dm/host/hle_svc.c
-index 98e8334a..f7670637 100644
+index a5d2f0d8..b934c31b 100644
 --- a/dm/host/hle_svc.c
 +++ b/dm/host/hle_svc.c
 @@ -1,6 +1,7 @@
@@ -137,7 +137,7 @@ index 98e8334a..f7670637 100644
  #include <sys/mman.h>
  #include <sys/mount.h>
  #include <sys/resource.h>
-@@ -890,6 +891,20 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
+@@ -1810,6 +1811,20 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
          LOG("Break#%d reason=%#llx Result=%#x svc at %s+%#llx", ++nb, regs[0], res, mm ? mm->name : "?", orig_addr);
          dm_backtrace(regs[29]);
          if (regs[0] & 0x80000000ull) return 0;   // notification only, can continue
@@ -155,9 +155,9 @@ index 98e8334a..f7670637 100644
 +        // probes are not in the build (their ring magic does not match).
 +        dm_diag_headkey_frame_tick();
 +        dm_diag_grow_frame_tick();
-         _exit(42);
-     }
-     case 0x1E: guest_clock_read_wait(); regs[0] = 0; regs[1] = guest_ticks(); return 0;   // GetSystemTick
+         dm_session_events_end_crash_exit(42);
+         if (dm_host_has_shell_quit()) {
+             dm_host_shutdown("svcBreak");
 diff --git a/dm/host/hud_manual.c b/dm/host/hud_manual.c
 index b78eb9f4..eae4b5bd 100644
 --- a/dm/host/hud_manual.c
@@ -244,13 +244,13 @@ index 5e40133c..2277fa31 100644
  
  #endif
 diff --git a/dm/host/tests/t_heap_size.c b/dm/host/tests/t_heap_size.c
-index 715490b2..2c5d7a2b 100644
+index d5dddb4c..fd5638f6 100644
 --- a/dm/host/tests/t_heap_size.c
 +++ b/dm/host/tests/t_heap_size.c
-@@ -29,6 +29,10 @@ void hlecount_svc(int num) { (void)num; }
- int svc_thread(int num, uint64_t *regs) { (void)num; (void)regs; return 0; }
- module_t *module_of(const void *p) { (void)p; return NULL; }
- void dm_backtrace(uint64_t fp) { (void)fp; }
+@@ -41,6 +41,10 @@ int dm_exl_view_source_ok(uint64_t src, uint64_t size) { (void)src; (void)size;
+ void dm_exl_code_prepare(uint64_t src) { (void)src; }
+ int dm_exl_view_add(uint64_t dst, uint64_t src, uint64_t size) { (void)dst; (void)src; (void)size; return 0; }
+ int dm_exl_view_remove(uint64_t dst, uint64_t src, uint64_t size) { (void)dst; (void)src; (void)size; return 0; }
 +// hle_svc.c's Break handler (0232) dumps the diagnostic probe rings before
 +// exiting; this test does not link hud_manual.c, so the drains are stubs here.
 +void dm_diag_headkey_frame_tick(void) {}
@@ -259,13 +259,13 @@ index 715490b2..2c5d7a2b 100644
  uint64_t guest_ns(void) { return 0; }
  uint64_t guest_ticks(void) { return 0; }
 diff --git a/dm/host/tests/t_svc_memory.c b/dm/host/tests/t_svc_memory.c
-index f427616a..90c89bb2 100644
+index 6cb0ddb9..2a6df0ee 100644
 --- a/dm/host/tests/t_svc_memory.c
 +++ b/dm/host/tests/t_svc_memory.c
-@@ -37,6 +37,10 @@ struct dm_flags g_flag;
- void hlecount_svc(int num) { (void)num; }
- int svc_thread(int num, uint64_t *regs) { (void)num; (void)regs; return 0; }
- void dm_backtrace(uint64_t fp) { (void)fp; }
+@@ -78,6 +78,10 @@ int dm_sdk_ounce(void) {
+     return 0;
+ #endif
+ }
 +// hle_svc.c's Break handler (0232) dumps the diagnostic probe rings before
 +// exiting; this test does not link hud_manual.c, so the drains are stubs here.
 +void dm_diag_headkey_frame_tick(void) {}
@@ -274,10 +274,10 @@ index f427616a..90c89bb2 100644
  uint64_t guest_ns(void) { return 0; }
  uint64_t guest_ticks(void) { return 0; }
 diff --git a/dm/tools/nso_asm.py b/dm/tools/nso_asm.py
-index 33fcd4bf..5aed87a0 100644
+index 07326213..2cd75d42 100644
 --- a/dm/tools/nso_asm.py
 +++ b/dm/tools/nso_asm.py
-@@ -31,6 +31,7 @@ def CBZ(rt, frm, to):
+@@ -36,6 +36,7 @@ def CBZ(rt, frm, to):
  def LDRB_POST(t, n, imm): return 0x38400400 | ((imm & 0x1FF) << 12) | (n << 5) | t   # ldrb wt,[xn],#imm (post-index; bit 10 marks the writeback -- without it this decodes as ldurb, an unscaled load that never advances the pointer)
  def STRB_POST(t, n, imm): return 0x38000400 | ((imm & 0x1FF) << 12) | (n << 5) | t   # strb wt,[xn],#imm (post-index; bit 10 marks the writeback)
  def STRB(t, n, imm12=0): return 0x39000000 | (imm12 << 10) | (n << 5) | t   # strb wt,[xn,#imm12]

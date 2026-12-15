@@ -1,8 +1,8 @@
-From 9e22d04cd1759aa948f96984cf19b1bccded1d76 Mon Sep 17 00:00:00 2001
+From a0d12b4a5d876d29dede1a73a479ead5bddd82b5 Mon Sep 17 00:00:00 2001
 From: seedds <seedds@gmail.com>
 Date: Tue, 24 Nov 2026 08:15:57 +0000
-Subject: [PATCH] 0241: fix the ExpHeap lookup in the 0240 trampoline (use
- getCurrentHeap)
+Subject: [PATCH 112/121] 0241: fix the ExpHeap lookup in the 0240 trampoline
+ (use getCurrentHeap)
 
 0240 read [x25] as a vtable, but [x25] is struct S's first field = DATA,
 so it jumped to a .data address (DmIOS-2026-11-24-154754.ips:
@@ -14,8 +14,7 @@ the current heap being the FrameHeap (would recurse); fall back to V.
 The 0240 concept (overflow -> ExpHeap) is unchanged.
 ---
  dm/games/0100000000010000/patches.py | 133 ++++++++++++++++++---------
- dm/tools/nso_asm.py                  |   3 +
- 2 files changed, 92 insertions(+), 44 deletions(-)
+ 1 file changed, 89 insertions(+), 44 deletions(-)
 
 diff --git a/dm/games/0100000000010000/patches.py b/dm/games/0100000000010000/patches.py
 index 2e1f8419..ee3fcd92 100644
@@ -197,20 +196,6 @@ index 2e1f8419..ee3fcd92 100644
  
  # (0234 diagnostic) The B-cut probe: log S, T and the slot fields at the
  # allocator call in B (0x97e278's function, REPORT-GROW-ROOTCAUSE.md), so the
-diff --git a/dm/tools/nso_asm.py b/dm/tools/nso_asm.py
-index 39884191..d335c599 100644
---- a/dm/tools/nso_asm.py
-+++ b/dm/tools/nso_asm.py
-@@ -3,6 +3,9 @@
- def B(frm, to):
-     off = to - frm; assert -(1 << 27) <= off < (1 << 27) and off % 4 == 0
-     return 0x14000000 | ((off >> 2) & 0x3FFFFFF)
-+def BL(frm, to):
-+    off = to - frm; assert -(1 << 27) <= off < (1 << 27) and off % 4 == 0
-+    return 0x94000000 | ((off >> 2) & 0x3FFFFFF)
- def STP(t, t2, n, off): return 0xA9000000 | (((off // 8) & 0x7F) << 15) | (t2 << 10) | (n << 5) | t
- def LDP(t, t2, n, off): return 0xA9400000 | (((off // 8) & 0x7F) << 15) | (t2 << 10) | (n << 5) | t
- def STP_PRE(t, t2, n, off): return 0xA9800000 | (((off // 8) & 0x7F) << 15) | (t2 << 10) | (n << 5) | t
 -- 
 2.43.0
 

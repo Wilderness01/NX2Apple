@@ -1,47 +1,46 @@
-From 9c99524f02ce3652c02d42754866c2fcf37a944a Mon Sep 17 00:00:00 2001
+From 5b7c0cf1681cba2294f10d02ff0c1265e3cef7d2 Mon Sep 17 00:00:00 2001
 From: seedds <seedds@gmail.com>
 Date: Tue, 17 Nov 2026 12:21:52 +0000
-Subject: [PATCH] 0175: docs for the web SHIM playReport stub + tap-to-click
- (0174)
+Subject: [PATCH 065/121] 0175: docs for the web SHIM playReport stub +
+ tap-to-click (0174)
 
 ---
- dm/games/0100000000010000/README.md | 1 +
+ dm/games/0100000000010000/README.md | 2 ++
  docs/agents/symptoms.md             | 1 +
- docs/reference/services.md          | 7 +++++++
- 3 files changed, 9 insertions(+)
+ docs/reference/services.md          | 8 ++++++++
+ 3 files changed, 11 insertions(+)
 
 diff --git a/dm/games/0100000000010000/README.md b/dm/games/0100000000010000/README.md
-index b3d9e61..1a4c20a 100644
+index 23d7f18c..266ad00a 100644
 --- a/dm/games/0100000000010000/README.md
 +++ b/dm/games/0100000000010000/README.md
-@@ -70,6 +70,7 @@ General host and tool changes first needed here; each applies to every game:
- - **Front end at `-O1`** (`dmsh_build.py` and `ios_metal.py`): [Front end at -O1: Apple's control-flow lowering](../../../docs/reference/shaders.md#front-end-at--o1-apples-control-flow-lowering).
+@@ -78,6 +78,8 @@ General host and tool changes first needed here; each applies to every game:
  - **A failed pipeline archive no longer stops the build:** [A failed pipeline archive stops the whole build](../../../docs/reference/shaders.md#a-failed-pipeline-archive-stops-the-whole-build).
  - **Pipeline archive flush periods** (no compile waits for a flush; the prepare step stops at the last pair handed out): [A compile that does not return stalls every flush and draw](../../../docs/reference/shaders.md#a-compile-that-does-not-return-stalls-every-flush-and-draw).
-+- **Offline web page `nx` object (playReport stub, tap-to-click fallback):** [The offline web page's `nx` object answers only the calls the host implements](../../../docs/reference/services.md#the-offline-web-pages-nx-object-answers-only-the-calls-the-host-implements).
  
++- **Offline web page `nx` object (playReport stub, tap-to-click fallback):** [The offline web page's `nx` object answers only the calls the host implements](../../../docs/reference/services.md#the-offline-web-pages-nx-object-answers-only-the-calls-the-host-implements).
++
  - **Resolved: NSZ decompression rejected `--keys`** when packing v0: [NSZ decompression rejects `--keys`](../../../docs/reference/packing.md#nsz-decompression-rejects---keys).
  
+ - **Largest point size at `c0 + 0x610`**: [04, section 3](../../../docs/agents/04-graphics.md#3-find-the-binding-layout-by-census) and [Graphics `c0 + 0x610`: the largest point size](../../../docs/reference/shaders.md#graphics-c0--0x610-the-largest-point-size).
 diff --git a/docs/agents/symptoms.md b/docs/agents/symptoms.md
-index bdca25d..6668911 100644
+index b4a0747e..6e7844e1 100644
 --- a/docs/agents/symptoms.md
 +++ b/docs/agents/symptoms.md
-@@ -261,6 +261,7 @@ One line per symptom in the [subsystem references](../reference/): what you see
- - the first boot crashed in `hid::detail::SetPalmaBoostMode`, a null read at `sdk+0x238eb0` (the hid service never opened). → [Poké Ball Plus (Palma)](../reference/services.md#poké-ball-plus-palma)
- - undefined `irsensor` imports found from the import list (Listing a game's unhooked imports before they are met). → [IR camera reported unconnected](../reference/services.md#ir-camera-reported-unconnected)
- - null read in `sdk` under `nn::applet::CreateLibraryApplet` (Engage: title menu → DLC → `nn::ec::ShowShopAddOnContentList`); `Show…` overloads found in the imports before they were met. → [System applets opened by `Show…` calls](../reference/services.md#system-applets-opened-by-show-calls)
+@@ -2198,3 +2198,4 @@ One line per symptom in the [subsystem references](../reference/): what you see
+ - A at the title shows "Connecting to Battle.net", then "Failed to authenticate. Please try again."; OK goes back to the title, and every try ends the same way. No `[RED]` line. → ["Failed to authenticate" at the title: offline play only after a recent online login](../reference/game-state.md#failed-to-authenticate-at-the-title-offline-play-only-after-a-recent-online-login)
+ - in a scripted run, a screen goes back by itself right after a confirm; the log shows `swkbd: … → no window, treated as cancel`. → [The software keyboard in scripted runs (`DM_KBD`)](../reference/game-state.md#the-software-keyboard-in-scripted-runs-dm_kbd)
+ - a player join screen that ignores A (a character select with four "L + R to join" slots after the title). → [Player join screens (`hid::StartLrAssignmentMode`)](../reference/game-state.md#player-join-screens-hidstartlrassignmentmode)
 +- a game's offline help page opens but its menu never responds: tapping a menu item does nothing, and the log has `TypeError: window.nx.playReport.setCounterSetIdentifier is not a function` (Super Mario Odyssey: the Action Guide opens and its menu items are dead). → [The offline web page's `nx` object answers only the calls the host implements](../reference/services.md#the-offline-web-pages-nx-object-answers-only-the-calls-the-host-implements)
- - entering 2P stops the game on its 2P screen: the same frame repeats, the music plays, no controller does anything, until the window loses and regains focus (Mario Kart 8 Deluxe, every launch). With one controller, once that was fixed: the 2P character select ignores input while the log shows the controller applet opened again every few frames. → [Library applets take the application's focus](../reference/services.md#library-applets-take-the-applications-focus)
- - the sound stutters and the input box lags while the player types a name (Octopath Traveler 0 on an iPhone: one 4.7 s frame, 5,035 wakeups a second instead of about 1,800, and no audio underruns). → [The software keyboard blocks only its caller](../reference/services.md#the-software-keyboard-blocks-only-its-caller)
- - null read in `applet::CreateLibraryApplet` under `swkbd::InlineKeyboard::Initialize` (3D World, entering the save select after the character select). → [The inline keyboard as a resident library applet](../reference/services.md#the-inline-keyboard-as-a-resident-library-applet)
 diff --git a/docs/reference/services.md b/docs/reference/services.md
-index 7c95705..73d2627 100644
+index a75918d6..1c992cd8 100644
 --- a/docs/reference/services.md
 +++ b/docs/reference/services.md
-@@ -518,6 +518,13 @@ Most service calls can be found before they crash, before the first boot or the
- - **Fix:** hook each `Show…` overload the game imports: list `main`'s undefined symbols containing `Show` / `Applet` and grep the host sources for each mangled name; one overload missing is enough to crash. The shop calls return `void` and act as if the player closed the shop (`hle_misc.c`); the friends and web ones return failure (`hle_friends.c`, `hle_offline.c`). `web::ShowOfflineHtmlPage` is cut, as `ShowWebPage`. `err::ShowNetworkServiceError` and `err::ShowApplicationError` are logged. Also hooked, found in the imports before they were met: the `ShowShopAddOnContentList(UserHandle)` overload, and the `ec::ShowShop…` overloads without an `ApplicationId` (they show the calling application's own pages). `ec::ShowShopSubscriptionDetails` is under [Shop service accessors](#shop-service-accessors).
- - **Found on:** [Fire Emblem Engage](../../dm/games/0100A6301214E000/README.md) (the shop calls); [Octopath Traveler 0](../../dm/games/01005270232F2000/README.md) (`web::ShowOfflineHtmlPage`); [Pokémon Sword](../../dm/games/0100ABF008968000/README.md) (SDK 7, `err::ShowNetworkServiceError`); [Pokémon Legends: Z-A](../../dm/games/0100F43008C44000/README.md) (19.3.11: `ShowShopAddOnContentList(UserHandle)`, `err::ShowApplicationError`); [The Great Ace Attorney Chronicles](../../dm/games/010036E00FB20000/README.md) (SDK 10.4.1: the overloads without an `ApplicationId`); [Fire Emblem Fortune's Weave](../../dm/games/04007EF01F8AE000/README.md) (SDK 22.2.0: `hid::ShowControllerStrapGuide(const StrapGuideArg&)`, met at the title about 100 s in).
- 
+@@ -2590,3 +2590,11 @@ Other games with a built-in IPv4 LAN mode can reuse this backend when their Swit
+ - **Check:** `t_oe` (plain, ASan/UBSan, and ThreadSanitizer, 121 checks) covers unlocked requests, unbalanced `Leave`, nested `Enter`/`Leave`, single `MSG_EXIT` delivery, event signalling, and concurrent `Leave` vs `dm_oe_request_exit`. `t_front_input` (63 checks) verifies exit handling releases unfocused and minimized window holds. Five live macOS AppKit end-to-end runs against `front_mac.m` + `hle_oe.c` verified immediate unlocked quit, deferred locked quit (`kAEQuitApplication`), close-button quit (`windowShouldClose:`), focus-paused/minimized quit (`DM_PAUSE_ON_FOCUS_LOSS=1`), and the 15 s timeout fallback.
+ - **Open:** iOS has no equivalent `NSTerminateLater` quit gate (backgrounding suspends GPU/clock because background Metal is disallowed, and swiping away a suspended app sends `SIGKILL` without calling `applicationWillTerminate:`).
+ - **Found on:** [KINGDOM HEARTS II FINAL MIX](../../dm/games/010090C022978003/README.md#found-on-this-game) (`010090C022978003`, [issue #4008](https://github.com/seedds/nxnative/issues/4008)): the reporter verified that delivering message 4 on quit flushes the game's 24-write `nn::fs::Commit` and leaves the section in 2.70 s on macOS, preserving the save on relaunch.
++
 +### The offline web page's `nx` object answers only the calls the host implements
 +
 +- **Symptom:** a game's offline help page opens but its menu never responds: tapping a menu item does nothing, and the log has `TypeError: window.nx.playReport.setCounterSetIdentifier is not a function` (Super Mario Odyssey: the Action Guide opens and its menu items are dead).
@@ -49,9 +48,6 @@ index 7c95705..73d2627 100644
 +- **Fix:** the SHIM's `nx` object gains `playReport` as a stub (a no-op that logs once, like the existing `setCursorScrollSpeed` empty function): iOS has no Switch play-report service, so the stub is a workaround for a platform limit, and the page's `onload` now runs to completion. The SHIM also adds a tap fallback: a capture-phase `touchend` listener finds the element under the point and gives it what a native tap gives -- `focus()`, then `pressA` (a Space keydown/keyup, plus the click unless the page consumed the key) -- while `preventDefault()` suppresses the native click so nothing double-fires. It does not watch `defaultPrevented`: the first version did, and it never fired on device. The pause menu's A path is the same Space keydown, so its behaviour is unchanged in effect. (`web_apple.m`.)
 +- **Found on:** [Super Mario Odyssey](../../dm/games/0100000000010000/README.md) (1.4.1; the Action Guide).
 +
- ### Library applets take the application's focus
- 
- - **Symptom:** entering 2P stops the game on its 2P screen: the same frame repeats, the music plays, no controller does anything, until the window loses and regains focus (Mario Kart 8 Deluxe, every launch). With one controller, once that was fixed: the 2P character select ignores input while the log shows the controller applet opened again every few frames.
 -- 
 2.43.0
 

@@ -1,0 +1,137 @@
+From 2c77d40236e23e819717988c7848fbb3012db150 Mon Sep 17 00:00:00 2001
+From: seedds <seedds@gmail.com>
+Date: Mon, 14 Dec 2026 12:41:08 +0000
+Subject: [PATCH 121/121] 0255: port integration fixes -- launcher glass card
+ restored, costume button centre deduplicated, Chinese labels for the new
+ settings rows
+
+---
+ dm/ios/Sources/DmGamepad.m        |  6 +----
+ dm/ios/Sources/Launcher.swift     | 43 +++++++++++++++++++++++++++++++
+ dm/ios/Sources/LauncherText.swift | 38 +++++++++++++++++++++++++++
+ 3 files changed, 82 insertions(+), 5 deletions(-)
+
+diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
+index 01e8476c..540be0a2 100644
+--- a/dm/ios/Sources/DmGamepad.m
++++ b/dm/ios/Sources/DmGamepad.m
+@@ -1041,12 +1041,8 @@ static int dropIndex(int b) { return b == B_ZL ? DM_PAD_ZL : b == B_L ? DM_PAD_L
+     if (CGRectIsNull(safe) || CGRectIsEmpty(safe)) return CGRectZero;
+     CGFloat margin = MIN(self.geo->swapR, MIN(safe.size.width, safe.size.height) / 2);
+     return CGRectInset(safe, margin, margin);
+-- (CGPoint)costumeCenter {   // (0249) below the gear, clear of the − / + pills (which sit 12pt from the gear's edge): two hit radii plus a gap, so the hit circles never overlap; it follows the gear when the gear is dragged (0117)
+-    CGFloat gap = MAX(self.geo->swapR * 1.6, 22) * 2 + 8;
+-    CGPoint mc = self.menuCenter;
+-    return CGPointMake(mc.x, mc.y + gap);
+-- (CGPoint)costumeCenter { return self.geo->costume; }   // (0250) the costume button's own place (DmPadGeometry.h): above the gear by default, plus the editor's drag offset
+ }
++- (CGPoint)costumeCenter { return self.geo->costume; }   // (0250) the costume button's own place (DmPadGeometry.h): above the gear by default, plus the editor's drag offset
+ 
+ static CGFloat dist(CGPoint a, CGPoint b) { return hypot(a.x - b.x, a.y - b.y); }
+ static CGFloat rectDist(CGPoint p, CGRect r) {
+diff --git a/dm/ios/Sources/Launcher.swift b/dm/ios/Sources/Launcher.swift
+index 834692cf..ddb60447 100644
+--- a/dm/ios/Sources/Launcher.swift
++++ b/dm/ios/Sources/Launcher.swift
+@@ -108,6 +108,49 @@ private struct IOSCloudSavesRow: View {
+     }
+ }
+ 
++/// Liquid Glass for the launcher's panels (0181, 0194, 0201, 0206, 0217): iOS 26 native .glassEffect, regular; below iOS 26 a translucent material fill. The deployment target is iOS 26, so the fallback is dead code kept for the pattern's sake — the same ladder the pad's discs use (0111: real UIGlassEffect on 26+, vector disc below). Layered, not flat: a soft inner highlight along the top edge and a gentle drop shadow give the card depth; the corner radius is a little larger (32) for the game's rounded, playful shapes. Glass needs something behind it to refract: the backdrop is a deep navy-black base, neutral on purpose — the text is white on dark glass, and a loud backdrop would fight it.
++///
++/// `opacity` (0194, 0201, 0206, 0217) is the ONE glass-intensity setting (UserDefaults DmGlassOpacity, 0-100, default 70): 0 makes the glass vanish entirely (no effect, no tint, no shadow), 100 is the deepest. The box and the bottom bar read the same value, so one slider drives both. `light` is the bottom bar's pale pill: a white tint instead of the dark navy one, so its dark icons stay readable. (0217: one .regular glass throughout, .interactive() so it shimmers under a touch like the pad's discs; the strength fades the glass layer's own opacity 0 -> 1 from the slider's 0 to the 70 anchor and holds 1 past it, and the tint is one continuous line over the whole range, deepening to 100. The 0206 .clear/.regular switch at 35 is gone — it made the panel jump colour the instant the slider crossed it; now 0 -> 100 is a single smooth ramp.)
++extension View {   // (0249) was private: the in-game costume picker (InGameCostumePicker.swift) reuses the same glass card, so the box looks like the launcher's and follows the same DmGlassOpacity slider
++    @ViewBuilder func dmGlassCard(cornerRadius: CGFloat = 32, opacity: Double = 70, light: Bool = false) -> some View {
++        let op = max(0, min(100, opacity)) / 100
++        dmGlassBase(cornerRadius: cornerRadius, opacity: op, light: light)
++            // 0200: overlays are decoration only, but SwiftUI hit-testing gives a tap to the topmost view that contains it — a fill covering the whole panel ate every tap and the buttons underneath (bottom bar, box controls) never saw one. Keep them non-interactive.
++            .overlay(
++                RoundedRectangle(cornerRadius: cornerRadius)
++                    .strokeBorder(
++                        LinearGradient(colors: [.white.opacity(0.45 * op), .white.opacity(0.06 * op)], startPoint: .top, endPoint: .bottom),
++                        lineWidth: 1
++                    )
++                    .allowsHitTesting(false)
++            )
++            .shadow(color: .black.opacity(0.28 * op), radius: 16, x: 0, y: 8)
++    }
++
++    @ViewBuilder private func dmGlassBase(cornerRadius: CGFloat, opacity: Double, light: Bool) -> some View {
++        if opacity <= 0 {
++            self
++        } else {
++            Group {
++                if #available(iOS 26.0, *) {
++                    // 0217: liquid glass, the pad's ladder (0111/0115). One .regular glass throughout, .interactive() so it shimmers under a touch like the pad's discs (UIGlassEffect.interactive = YES). The 0206 .clear/.regular switch at 35 is gone — it made the panel jump colour the instant the slider crossed it, which is the abrupt change the user saw. The strength now ramps smoothly: the glass layer's own opacity fades 0 -> 1 from the slider's 0 to the 70 anchor (the shipped look, fade 1 at 70) and holds 1 past it, and the tint is one continuous line over the whole range (the 0206 tint curve, extended below 35 and clamped at 0), deepening to 100. No threshold anywhere, so 0 -> 100 is a single smooth ramp. The glass lives on a background shape, not on the panel itself, so the fade touches only the glass — the text and buttons on top stay fully opaque at every value. (0201: the tint lives INSIDE the glass effect, so the slider drives the glass itself; before it, a solid fill overlay sat on top of the glass and turned the panel into frosted plastic.)
++                    let anchor = 0.70
++                    let fade = opacity <= anchor ? opacity / anchor : 1
++                    let tintAlpha = max(0, (light ? 0.25 : 0.15) + (light ? 0.55 : 0.60) * (opacity - 0.35) / 0.65)
++                    let tint = light ? Color.white : Color(red: 0.05, green: 0.07, blue: 0.13)
++                    self.background {
++                        RoundedRectangle(cornerRadius: cornerRadius)
++                            .glassEffect(.regular.interactive().tint(tint.opacity(tintAlpha)), in: RoundedRectangle(cornerRadius: cornerRadius))
++                            .opacity(fade)
++                    }
++                } else {
++                    self.background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: cornerRadius))
++                }
++            }
++        }
++    }
++}
++
+ private struct LauncherBackdrop: View {
+     var body: some View {
+         ZStack {
+diff --git a/dm/ios/Sources/LauncherText.swift b/dm/ios/Sources/LauncherText.swift
+index 125485d9..22b258fa 100644
+--- a/dm/ios/Sources/LauncherText.swift
++++ b/dm/ios/Sources/LauncherText.swift
+@@ -87,6 +87,44 @@ enum LauncherText {
+         "launch.set.DM_SHOW_FPS": "\u{5e27}\u{7387}\u{663e}\u{793a}",
+         "launch.set.DM_TOUCH_HAPTICS": "\u{89e6}\u{63a7}\u{53cd}\u{9988}",
+         "launch.set.DM_UPSCALER": "\u{6e38}\u{620f}\u{81ea}\u{5e26}\u{8d85}\u{5206}",
++        "launch.opt.DM_MENU_BUTTON.dim": "\u{53d8}\u{6697}",
++        "launch.opt.DM_MENU_BUTTON.fade": "\u{6de1}\u{51fa}",
++        "launch.opt.DM_MENU_BUTTON.off": "\u{5173}\u{95ed}",
++        "launch.opt.DM_NETWORK.lan": "\u{5c40}\u{57df}\u{7f51}",
++        "launch.opt.DM_NETWORK.off": "\u{5173}\u{95ed}",
++        "launch.opt.DM_ROTATION.auto": "\u{81ea}\u{52a8}",
++        "launch.opt.DM_ROTATION.landscape": "\u{6a2a}\u{5c4f}",
++        "launch.opt.DM_ROTATION.portrait": "\u{7ad6}\u{5c4f}",
++        "launch.opt.DM_TOUCH_SIZE.large": "\u{5927}",
++        "launch.opt.DM_TOUCH_SIZE.medium": "\u{4e2d}",
++        "launch.opt.DM_TOUCH_SIZE.small": "\u{5c0f}",
++        "launch.opt.DM_TOUCH_STICK.corner": "\u{89d2}\u{843d}",
++        "launch.opt.DM_TOUCH_STICK.higher": "\u{504f}\u{9ad8}",
++        "launch.opt.DM_TOUCH_STICK.inward": "\u{504f}\u{5185}",
++        "launch.set.DM_AUDIO_MIX": "\u{4e0e}\u{5176}\u{4ed6}\u{97f3}\u{9891}\u{6df7}\u{97f3}",
++        "launch.set.DM_AUDIO_MUTE": "\u{9759}\u{97f3}",
++        "launch.set.DM_BC6H_RGB9E5": "BC6H \u{7eb9}\u{7406}",
++        "launch.set.DM_DISPLAY_RES": "\u{7535}\u{89c6}\u{5206}\u{8fa8}\u{7387}",
++        "launch.set.DM_FRAMEGEN": "\u{63d2}\u{5e27}",
++        "launch.set.DM_HDR": "HDR",
++        "launch.set.DM_MENU_BUTTON": "\u{83dc}\u{5355}\u{6309}\u{94ae}",
++        "launch.set.DM_NETWORK": "\u{5c40}\u{57df}\u{7f51}\u{8054}\u{673a}",
++        "launch.set.DM_NVN_PREFETCH": "\u{9884}\u{53d6}\u{7740}\u{8272}\u{5668}\u{5e93}",
++        "launch.set.DM_NVN_TEX_MIP_SKIP": "\u{7eb9}\u{7406}\u{8d28}\u{91cf}",
++        "launch.set.DM_PAD_LETTERS": "\u{6309}\u{5b57}\u{6bcd}\u{663e}\u{793a}\u{6309}\u{952e}",
++        "launch.set.DM_PRESENT_INTERVAL": "\u{5e27}\u{7387}",
++        "launch.set.DM_PSO_WARM_MAX": "\u{9884}\u{70ed}\u{7740}\u{8272}\u{5668}\u{4e0a}\u{9650}",
++        "launch.set.DM_ROTATION": "\u{65cb}\u{8f6c}",
++        "launch.set.DM_STICK_DEADZONE_L": "\u{5de6}\u{6447}\u{6746}\u{6b7b}\u{533a}",
++        "launch.set.DM_STICK_DEADZONE_R": "\u{53f3}\u{6447}\u{6746}\u{6b7b}\u{533a}",
++        "launch.set.DM_SW2": "Switch 2 \u{624b}\u{67c4}",
++        "launch.set.DM_TOUCH_SIZE": "\u{89e6}\u{63a7}\u{5927}\u{5c0f}",
++        "launch.set.DM_TOUCH_STICK": "\u{5de6}\u{6447}\u{6746}\u{4f4d}\u{7f6e}",
++        "launch.set.DM_VARIABLE_STEP": "\u{53ef}\u{53d8}\u{5e27}\u{7387}",
++        "launch.set.DM_VIEWPORT_CUSTOM": "\u{81ea}\u{5b9a}\u{4e49}\u{753b}\u{9762}\u{533a}\u{57df}",
++        "launch.set.DM_VIEWPORT_SCALE": "\u{753b}\u{9762}\u{5927}\u{5c0f}",
++        "launch.set.DM_VIEWPORT_X": "\u{6c34}\u{5e73}\u{4f4d}\u{7f6e}",
++        "launch.set.DM_VIEWPORT_Y": "\u{5782}\u{76f4}\u{4f4e}\u{7f6e}",
+         "ui.appFolder": "\u{672c} App \u{7684}\u{6587}\u{4ef6}\u{5939}",
+         "ui.chooseCloudFolder": "\u{5728} iCloud \u{4e91}\u{76d8}\u{4e2d}\u{9009}\u{62e9}\u{6587}\u{4ef6}\u{5939}\u{2026}",
+         "ui.chooseDifferentFolder": "\u{9009}\u{62e9}\u{5176}\u{4ed6}\u{6587}\u{4ef6}\u{5939}\u{2026}",
+-- 
+2.43.0
+

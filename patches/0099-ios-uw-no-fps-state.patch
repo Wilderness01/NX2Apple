@@ -1,7 +1,7 @@
-From d6629f679c9fa0a177fe49ce2545ab482c30516a Mon Sep 17 00:00:00 2001
+From 3fb1660fe841a87adfe88ec8bcbbef2442174e3d Mon Sep 17 00:00:00 2001
 From: Wilderness01 <140787484+Wilderness01@users.noreply.github.com>
 Date: Mon, 9 Nov 2026 06:54:30 +0000
-Subject: [PATCH] Ultrawide: run UW without a frame step state page
+Subject: [PATCH 002/121] Ultrawide: run UW without a frame step state page
 
 Odyssey has no FRAME_STEP patch, so fps_state_off is 0 and the UW
 init (inside the fps_state_off block) never ran: no [uw] line in the
@@ -25,10 +25,10 @@ Issue: Wilderness01/NX2Apple#1
  3 files changed, 79 insertions(+), 15 deletions(-)
 
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index 43d785a..25e6ca2 100644
+index 3858f704..3c1c35d8 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
-@@ -14489,6 +14489,9 @@ static int up_mfx_encode(NvShader *cs) {
+@@ -34181,6 +34181,9 @@ static int up_mfx_encode(NvShader *cs) {
  // The present pass: src's valid rectangle drawn into dst (the drawable, or a screenshot's texture) as present_encode draws it, through MetalFX first where fx_encode takes it
  // (fx: the scaler state to use, nil = bilinear). uvb: the pass's crop constants (one buffer per present allocator, written by the CPU)
  static int present_encode_m4(id<MTL4CommandBuffer> cb, id<MTLTexture> src, id<MTLTexture> dst, const int crop[4], id<MTLBuffer> uvb, fx_state *fx) {
@@ -36,13 +36,13 @@ index 43d785a..25e6ca2 100644
 +    // present_encode below (0099: the legacy hook never ran on device, so DM_ASPECT=auto never resolved and direct-write never ran).
 +    uw_frame_hook((double)dst.width, (double)dst.height);
      NSUInteger r[4]; if (!present_crop_rect(src, crop, r)) return 0;
-     present_pipeline(dst.pixelFormat);
-     double dw = dst.width, dh = dst.height;
+     int route = present_route(src.pixelFormat, dst.pixelFormat);   // from the window's format: after MetalFX the picture is in the scaler's output format
+     id<MTLRenderPipelineState> ps = present_pipeline(dst.pixelFormat, route);
 diff --git a/dm/host/loader.c b/dm/host/loader.c
-index 6165dd8..d773c56 100644
+index 7b6613b1..ee459eab 100644
 --- a/dm/host/loader.c
 +++ b/dm/host/loader.c
-@@ -389,11 +389,13 @@ static void install_key_page(module_t *m) {
+@@ -814,11 +814,13 @@ static void install_key_page(module_t *m) {
      for (unsigned i = 0; i < KEY_N; i++) page[m->key_idx[i]] = (uint64_t)key_value(i) * 8;
      for (int k = 0; k < KEY_N; k++) if (!page[m->key_idx[k]]) die("%s: key page entry %d is 0 (host key not created) -- the game would read TSD slot 0", m->name, k);
      if (mprotect(m->base + m->key_page_off, m->key_page_size, PROT_READ)) die("%s key page mprotect", m->name);
@@ -62,7 +62,7 @@ index 6165dd8..d773c56 100644
          uw_init();
      }
 diff --git a/dm/host/uw.c b/dm/host/uw.c
-index e9370ca..4d9ed2d 100644
+index e9370ca9..4d9ed2dd 100644
 --- a/dm/host/uw.c
 +++ b/dm/host/uw.c
 @@ -2,6 +2,7 @@

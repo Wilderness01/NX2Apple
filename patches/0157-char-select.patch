@@ -1,9 +1,9 @@
-From eecf74b5cdb1e655fd2dda158764746348e00639 Mon Sep 17 00:00:00 2001
+From 0d857447e4b81592538cbcabfc0e9a5133e5c585 Mon Sep 17 00:00:00 2001
 From: seedds <seedds@gmail.com>
 Date: Tue, 17 Nov 2026 01:53:31 +0000
-Subject: [PATCH 1/6] =?UTF-8?q?0157:=20title-menu=20character=20+=20costum?=
- =?UTF-8?q?e=20picker=20(Mario=20/=20Luigi=20/=20Wario)=20=E2=80=94=20repu?=
- =?UTF-8?q?rpose=20the=20VR=20row=20as=20=E8=A7=92=E8=89=B2=E9=80=89?=
+Subject: [PATCH 053/121] =?UTF-8?q?0157:=20title-menu=20character=20+=20co?=
+ =?UTF-8?q?stume=20picker=20(Mario=20/=20Luigi=20/=20Wario)=20=E2=80=94=20?=
+ =?UTF-8?q?repurpose=20the=20VR=20row=20as=20=E8=A7=92=E8=89=B2=E9=80=89?=
  =?UTF-8?q?=E6=8B=A9,=20fs=20redirect=20for=20the=20model/costume=20files,?=
  =?UTF-8?q?=20CharSelectEditor=20with=20game-style=20UI?=
 MIME-Version: 1.0
@@ -18,7 +18,7 @@ clothes_<id>_<Costume> from the bundle, badge only as fallback).
 ---
  dm/games/0100000000010000/char_select.c       |  83 ++
  dm/games/0100000000010000/patches.py          | 123 ++-
- dm/host/hle_fs.c                              | 125 +++
+ dm/host/hle_fs.c                              | 123 +++
  dm/host/hud_manual.c                          |  38 +
  dm/ios/Sources/CharSelectEditor.h             |  42 +
  dm/ios/Sources/CharSelectEditor.m             | 927 ++++++++++++++++++
@@ -50,7 +50,7 @@ clothes_<id>_<Costume> from the bundle, badge only as fallback).
  dm/romfs-overlay/ObjectData/WarioHead.szs     | Bin 0 -> 70720 bytes
  .../ObjectData/WarioHeadTexture.szs           | Bin 0 -> 637708 bytes
  dm/tools/nso_asm.py                           |   3 +
- 34 files changed, 1344 insertions(+), 3 deletions(-)
+ 34 files changed, 1342 insertions(+), 3 deletions(-)
  create mode 100644 dm/games/0100000000010000/char_select.c
  create mode 100644 dm/ios/Sources/CharSelectEditor.h
  create mode 100644 dm/ios/Sources/CharSelectEditor.m
@@ -81,7 +81,7 @@ clothes_<id>_<Costume> from the bundle, badge only as fallback).
 
 diff --git a/dm/games/0100000000010000/char_select.c b/dm/games/0100000000010000/char_select.c
 new file mode 100644
-index 0000000..a0778c5
+index 00000000..a0778c52
 --- /dev/null
 +++ b/dm/games/0100000000010000/char_select.c
 @@ -0,0 +1,83 @@
@@ -169,7 +169,7 @@ index 0000000..a0778c5
 +    return ret;
 +}
 diff --git a/dm/games/0100000000010000/patches.py b/dm/games/0100000000010000/patches.py
-index 8a041fe..5a9d213 100644
+index 8a041feb..5a9d213a 100644
 --- a/dm/games/0100000000010000/patches.py
 +++ b/dm/games/0100000000010000/patches.py
 @@ -3,10 +3,19 @@
@@ -315,13 +315,13 @@ index 8a041fe..5a9d213 100644
       'why': "Pane::Calculate and the pane layout are this build's nn::ui2d code, found by the HUDLOG diagnostic run (log-17) and confirmed by disassembly of DmIOS. The manual settings come from the HUD editor through the same environment-variable channel the launcher already uses for its other settings (DM_SCREEN_ASPECT), so the game reads nothing new: the host copies them to state page +0x200 once per present. The .bflyt ground truth (REPORT-HUD-REDO.md B, all 215 layouts parsed) is why the matcher is layout-aware: the coins and regional-coins content panes share names across two layouts, the capture texture mechanism means only the All container may move, and 'Counter'/'PicStrap' name matches hit the moon tower and the BootLoading strip. The old name matcher moved content panes and emptied the capture texture (log-50/51: coins and regional coins vanished after a manual value, and restoring the default never repainted the texture). The runtime keeps no user-adjustable state in the game beyond the orig/mod table, and its only tree walks are the bounded child-name checks and the bounded flag-only mark-dirty, so the 0113 crash class (a name/match walk reading a pane through a bad pointer) is structurally absent",
       'blocked': 'the stubs have no function-matched form yet'},
 diff --git a/dm/host/hle_fs.c b/dm/host/hle_fs.c
-index 4d5b5c1..d4f97fb 100644
+index a229b26e..94152fec 100644
 --- a/dm/host/hle_fs.c
 +++ b/dm/host/hle_fs.c
-@@ -832,8 +832,133 @@ HLE_FORCE("_ZN2nn2fs7UnmountEPKc", "fsp-srv; host mounts are permanent, a no-op,
-     sdk_unmount(name);
- }
- 
+@@ -2002,10 +2002,133 @@ static int vf_open(const char *path, int mode, uint64_t *out) {
+         if (g_flag.fs) LOG("fs open [%.2fs] %s mode=%d → archive with mod files", (now_ns() - g_t0_ns) / 1e9, path, mode);
+     }
+     return opened;
 +// ---------- Character selection (Super Mario Odyssey) ----------
 +// The game never names the player model in code: the name comes from data
 +// (stage/actor Byaml) through the generic CRC32-hashed resource system, so
@@ -443,17 +443,17 @@ index 4d5b5c1..d4f97fb 100644
 +    }
 +    LOG("[char] fs %s kept (sel=%s: no overlay file for %s)", p, sel, cand[0]);
 +    return 0;
-+}
-+
+ }
+ 
  // ---------- Files ----------
  HLE_FORCE("_ZN2nn2fs8OpenFileEPNS0_10FileHandleEPKci", "fsp-srv → open(2)", Result, h_fs_OpenFile, uint64_t *out, const char *path, int mode) { dm_thread_service_request();
 +    char redir[1024];
 +    if (dm_char_redirect(path, redir, sizeof redir)) path = redir;
-     int mi; int64_t k;
-     if (img_path(path, &mi, &k)) {
-         if (k < 0) return err_res("open", path);
+     Result (*sdk_open)(uint64_t *, const char *, int) = sdk_path_call(path, "_ZN2nn2fs8OpenFileEPNS0_10FileHandleEPKci");
+     if (sdk_open) return sdk_opened(sdk_open(out, path, mode), out, "_ZN2nn2fs9CloseFileENS0_10FileHandleE");
+     if (vf_open(path, mode, out)) return RES_OK;
 diff --git a/dm/host/hud_manual.c b/dm/host/hud_manual.c
-index 920201f..659d844 100644
+index 920201f2..659d8448 100644
 --- a/dm/host/hud_manual.c
 +++ b/dm/host/hud_manual.c
 @@ -248,9 +248,47 @@ static void dm_hud_probe_tick(void) {
@@ -506,7 +506,7 @@ index 920201f..659d844 100644
      uint32_t manual = 0, hidden = 0;
 diff --git a/dm/ios/Sources/CharSelectEditor.h b/dm/ios/Sources/CharSelectEditor.h
 new file mode 100644
-index 0000000..e9c8e3e
+index 00000000..e9c8e3e2
 --- /dev/null
 +++ b/dm/ios/Sources/CharSelectEditor.h
 @@ -0,0 +1,42 @@
@@ -554,7 +554,7 @@ index 0000000..e9c8e3e
 +@end
 diff --git a/dm/ios/Sources/CharSelectEditor.m b/dm/ios/Sources/CharSelectEditor.m
 new file mode 100644
-index 0000000..aee5f9c
+index 00000000..aee5f9c5
 --- /dev/null
 +++ b/dm/ios/Sources/CharSelectEditor.m
 @@ -0,0 +1,927 @@
@@ -1486,51 +1486,50 @@ index 0000000..aee5f9c
 +    charSelectApplyLive(ch, cap, clothes);
 +}
 diff --git a/dm/ios/Sources/DmGameMenu.h b/dm/ios/Sources/DmGameMenu.h
-index 50c57de..238ddae 100644
+index 07e4f164..efc72f14 100644
 --- a/dm/ios/Sources/DmGameMenu.h
 +++ b/dm/ios/Sources/DmGameMenu.h
-@@ -13,6 +13,7 @@ void dm_pad_layout_set(int layout);   // releases every touch first, and is save
+@@ -27,6 +27,7 @@ void dm_gamepad_open_pad_settings(void);
  void dm_gamepad_open_pad_settings(void);   // DmGamepad.m: the in-game menu's "按键设置" (button settings) opens the button editor
  void dm_hud_pad_open_editor(void);   // HudPadEditor.m: the in-game menu's "HUD 设置" opens the pad-style HUD editor
  void dm_hud_pad_apply_saved(void);   // HudPadEditor.m: the saved DmHudPad.* settings go into the DM_HUD_* environment before the game starts
 +void dm_char_select_apply_saved(void);   // CharSelectEditor.m (0157): the saved DmCharSelect.* settings go into the DM_CHAR_* environment before the game starts
  void dm_gamepad_touch_feedback(bool on);   // DM_TOUCH_HAPTICS
  bool dm_setting_live(const char *env, const char *value);
- void *dm_quit_menu(void);   // front_ios.m: the menu's last item, Quit <game>, which opens the quit prompt (a retained UIMenu, shown inline)   // front_ios.m: value NULL asks whether the running game takes env at once; otherwise applies it
+ bool dm_tv_connected(void);   // front_ios.m: true while an external display presents the game window
 diff --git a/dm/ios/Sources/Launcher.swift b/dm/ios/Sources/Launcher.swift
-index db24a34..b7655c7 100644
+index a9f31995..5e9c4951 100644
 --- a/dm/ios/Sources/Launcher.swift
 +++ b/dm/ios/Sources/Launcher.swift
-@@ -238,7 +238,7 @@ public func dmShowLauncher(_ viewController: UnsafeMutableRawPointer, _ done: @c
-     // env key, falling back to the English in launcher.json.
-     let model = LauncherModel(LauncherText.localizedSettings(file.settings))
+@@ -402,13 +402,14 @@ public func dmShowLauncher(_ viewController: UnsafeMutableRawPointer, _ done: @c
+     LauncherChrome.about = "\u{5173}\u{4e8e} %@"
+     let model = LauncherModel(LauncherText.localizedSettings(file.settings))   // rows in Chinese (LauncherText.swift); section names stay English (GameMenu matches "Controls")
      gameMenuModel = model   // the in-game menu shows and saves the same choices (GameMenu.swift)
--    if ProcessInfo.processInfo.environment["DM_LAUNCHER"] == "0" { fputs("launcher: off (DM_LAUNCHER=0)\n", stderr); model.applySaved(); dm_hud_pad_apply_saved(); return false }
-+    if ProcessInfo.processInfo.environment["DM_LAUNCHER"] == "0" { fputs("launcher: off (DM_LAUNCHER=0)\n", stderr); model.applySaved(); dm_hud_pad_apply_saved(); dm_char_select_apply_saved(); return false }
+-    if ProcessInfo.processInfo.environment["DM_LAUNCHER"] == "0" { fputs("launcher: off (DM_LAUNCHER=0)\n", stderr); model.apply(persist: false); dm_hud_pad_apply_saved(); return false }
++    if ProcessInfo.processInfo.environment["DM_LAUNCHER"] == "0" { fputs("launcher: off (DM_LAUNCHER=0)\n", stderr); model.apply(persist: false); dm_hud_pad_apply_saved(); dm_char_select_apply_saved(); return false }
      let parent = Unmanaged<UIViewController>.fromOpaque(viewController).takeUnretainedValue()
      var host: UIViewController?
      let view = LauncherView(m: model) {
-@@ -246,6 +246,7 @@ public func dmShowLauncher(_ viewController: UnsafeMutableRawPointer, _ done: @c
-         host = nil
+         guard let h = host else { return }
          model.apply()
          dm_hud_pad_apply_saved()
 +        dm_char_select_apply_saved()
+         LanPlay.finish()
+         host = nil
          h.dismiss(animated: false) { done() }
-     }
-     let h = DmHostingController(rootView: view)
 diff --git a/dm/ios/project-framework.yml b/dm/ios/project-framework.yml
-index b7bd19e..d413ae7 100644
+index 7898ca27..f8a193b6 100644
 --- a/dm/ios/project-framework.yml
 +++ b/dm/ios/project-framework.yml
-@@ -163,6 +163,8 @@ targets:
+@@ -178,6 +178,8 @@ targets:
          buildPhase: resources
        - path: Sources/PadIcons
          buildPhase: resources
 +      - path: Sources/CharPreviews
 +        buildPhase: resources
+     dependencies:
+       - sdk: Photos.framework
      info:
-       path: Gen/framework/ShellGame-Info.plist
-       properties:
 diff --git a/dm/romfs-overlay/ObjectData/Luigi.szs b/dm/romfs-overlay/ObjectData/Luigi.szs
 new file mode 100644
 index 0000000000000000000000000000000000000000..3fff407d8a72601d4946fd49033f0d13ebb870af
@@ -111989,10 +111988,10 @@ literal 0
 HcmV?d00001
 
 diff --git a/dm/tools/nso_asm.py b/dm/tools/nso_asm.py
-index db941fc..0c500a6 100644
+index 23e6f456..169d9335 100644
 --- a/dm/tools/nso_asm.py
 +++ b/dm/tools/nso_asm.py
-@@ -23,6 +23,9 @@ def CMPR(n, m): return 0xEB00001F | (m << 16) | (n << 5)   # cmp xn, xm (subs xz
+@@ -28,6 +28,9 @@ def CMPR(n, m): return 0xEB00001F | (m << 16) | (n << 5)   # cmp xn, xm (subs xz
  def BEQ(frm, to):
      off = to - frm; assert -(1 << 20) <= off < (1 << 20) and off % 4 == 0
      return 0x54000000 | (((off >> 2) & 0x7FFFF) << 5)

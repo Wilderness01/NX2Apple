@@ -1,50 +1,51 @@
-From 66c18dd8efb42dc66c8c67f864ad4bb2dd48f4b7 Mon Sep 17 00:00:00 2001
+From f74075c0253c1357b81d3705a7312c7448e4af7a Mon Sep 17 00:00:00 2001
 From: seedds <seedds@gmail.com>
 Date: Sun, 15 Nov 2026 14:39:07 +0000
-Subject: [PATCH] 0148: pad-style in-game HUD editor (HudPadEditor), delete the
- old Swift HUD editors
+Subject: [PATCH 045/121] 0148: pad-style in-game HUD editor (HudPadEditor),
+ delete the old Swift HUD editors
 
 ---
- dm/ios/Sources/DmGameMenu.h    |    2 +
+ dm/ios/Sources/DmGameMenu.h    |    3 +
  dm/ios/Sources/GameMenu.swift  |    2 +-
  dm/ios/Sources/HudEditor.swift | 1045 --------------------------------
  dm/ios/Sources/HudPadEditor.h  |   30 +
  dm/ios/Sources/HudPadEditor.m  |  533 ++++++++++++++++
- dm/ios/Sources/Launcher.swift  |   15 +-
- 6 files changed, 569 insertions(+), 1058 deletions(-)
+ dm/ios/Sources/Launcher.swift  |   21 +-
+ 6 files changed, 570 insertions(+), 1064 deletions(-)
  delete mode 100644 dm/ios/Sources/HudEditor.swift
  create mode 100644 dm/ios/Sources/HudPadEditor.h
  create mode 100644 dm/ios/Sources/HudPadEditor.m
 
 diff --git a/dm/ios/Sources/DmGameMenu.h b/dm/ios/Sources/DmGameMenu.h
-index 7c2b320..50c57de 100644
+index 77f3d04a..07e4f164 100644
 --- a/dm/ios/Sources/DmGameMenu.h
 +++ b/dm/ios/Sources/DmGameMenu.h
-@@ -11,6 +11,8 @@ int dm_pad_layout(void);   // DmGamepad.m: 0 = 2D, 1 = 3D, 2 = Tap (DM_GAME_PAD_
- bool dm_pad_layout_offered(int layout);   // Tap only in handheld mode
- void dm_pad_layout_set(int layout);   // releases every touch first, and is saved for the next start
- void dm_gamepad_open_pad_settings(void);   // DmGamepad.m: the in-game menu's "按键设置" (button settings) opens the button editor
+@@ -24,6 +24,9 @@ void dm_pad_opacity_set(int pct);
+ bool dm_pad_custom_changed(void);   // any touch customization differs from default
+ void dm_pad_custom_reset(void);   // restores all touch customizations to defaults
+ void dm_gamepad_open_pad_settings(void);
++void dm_gamepad_open_pad_settings(void);   // DmGamepad.m: the in-game menu's "按键设置" (button settings) opens the button editor
 +void dm_hud_pad_open_editor(void);   // HudPadEditor.m: the in-game menu's "HUD 设置" opens the pad-style HUD editor
 +void dm_hud_pad_apply_saved(void);   // HudPadEditor.m: the saved DmHudPad.* settings go into the DM_HUD_* environment before the game starts
  void dm_gamepad_touch_feedback(bool on);   // DM_TOUCH_HAPTICS
  bool dm_setting_live(const char *env, const char *value);
- void *dm_quit_menu(void);   // front_ios.m: the menu's last item, Quit <game>, which opens the quit prompt (a retained UIMenu, shown inline)   // front_ios.m: value NULL asks whether the running game takes env at once; otherwise applies it
+ bool dm_tv_connected(void);   // front_ios.m: true while an external display presents the game window
 diff --git a/dm/ios/Sources/GameMenu.swift b/dm/ios/Sources/GameMenu.swift
-index 2495c34..b10c74b 100644
+index 7ade7996..5541193e 100644
 --- a/dm/ios/Sources/GameMenu.swift
 +++ b/dm/ios/Sources/GameMenu.swift
-@@ -20,7 +20,7 @@ private func gameMenuItems() -> [UIMenuElement] {
+@@ -144,7 +144,7 @@ func gameMenuItems() -> [UIMenuElement] {
      }
-     let layout = UIMenu(title: LauncherText.text("ui.controllerLayout", "Controller layout"), options: .singleSelection, children: layouts)   // a choice's value shows in its submenu: a subtitle would make each row two lines
-     let padSettings = UIAction(title: "按键设置") { _ in dm_gamepad_open_pad_settings() }   // the button editor (DmGamepad.m): the icons' size and where they sit
--    let hudSettings = UIAction(title: "HUD 设置") { _ in dmHudOpenGameEditor() }   // (0137) the in-game HUD editor: size slider, X/Y steppers, true hide, live in the running game
-+    let hudSettings = UIAction(title: "HUD 设置") { _ in dm_hud_pad_open_editor() }   // (0148) the pad-style HUD editor (HudPadEditor.m): drag the elements on the game, live in the running game
+     if dm_pad_custom_offered() { controls.append(touchControlsMenu()) }
+     controls.append(UIAction(title: "按键设置") { _ in dm_gamepad_open_pad_settings() })   // the button editor (DmGamepad.m): the icons' size and where they sit
+-    controls.append(UIAction(title: "HUD \u{8bbe}\u{7f6e}") { _ in dmHudOpenGameEditor() })   // (0137) the in-game HUD editor: size slider, X/Y steppers, true hide, live in the running game
++    controls.append(UIAction(title: "HUD \u{8bbe}\u{7f6e}") { _ in dm_hud_pad_open_editor() })   // (0148) the pad-style HUD editor (HudPadEditor.m): drag the elements on the game, live in the running game
      var items: [UIMenuElement] = []
      var placed = false
      if let m = gameMenuModel {
 diff --git a/dm/ios/Sources/HudEditor.swift b/dm/ios/Sources/HudEditor.swift
 deleted file mode 100644
-index 5025d30..0000000
+index 5025d308..00000000
 --- a/dm/ios/Sources/HudEditor.swift
 +++ /dev/null
 @@ -1,1045 +0,0 @@
@@ -1095,7 +1096,7 @@ index 5025d30..0000000
 -}
 diff --git a/dm/ios/Sources/HudPadEditor.h b/dm/ios/Sources/HudPadEditor.h
 new file mode 100644
-index 0000000..004991a
+index 00000000..004991ac
 --- /dev/null
 +++ b/dm/ios/Sources/HudPadEditor.h
 @@ -0,0 +1,30 @@
@@ -1131,7 +1132,7 @@ index 0000000..004991a
 +@end
 diff --git a/dm/ios/Sources/HudPadEditor.m b/dm/ios/Sources/HudPadEditor.m
 new file mode 100644
-index 0000000..336e1da
+index 00000000..336e1da5
 --- /dev/null
 +++ b/dm/ios/Sources/HudPadEditor.m
 @@ -0,0 +1,533 @@
@@ -1669,10 +1670,10 @@ index 0000000..336e1da
 +    }
 +}
 diff --git a/dm/ios/Sources/Launcher.swift b/dm/ios/Sources/Launcher.swift
-index 4ebf576..db24a34 100644
+index f285e947..a9f31995 100644
 --- a/dm/ios/Sources/Launcher.swift
 +++ b/dm/ios/Sources/Launcher.swift
-@@ -153,8 +153,6 @@ private struct DocumentPicker: UIViewControllerRepresentable {
+@@ -97,8 +97,6 @@ private struct IOSCloudSavesRow: View {
  
  private struct LauncherView: View {
      @ObservedObject var m: LauncherModel
@@ -1680,39 +1681,44 @@ index 4ebf576..db24a34 100644
 -    @State private var showingHud = false
      let play: () -> Void
      @State private var memory = os_proc_available_memory()
- 
-@@ -192,12 +190,6 @@ private struct LauncherView: View {
-                     } footer: {
-                         Text(LauncherText.text("ui.resetDefaultsNote", "Brings back all settings this game was tested with."))
+     @State private var inAdvanced = false
+@@ -282,18 +280,6 @@ private struct LauncherView: View {
+                         if PrewarmUpload.available { PrewarmUploadRow() }
                      }
--                    Section(header: Text("HUD"),
--                            footer: Text(hud.anyManual ? "已有手动 HUD 设置，优先于自动贴边。" : "预览游戏画面里的金币、月亮、生命和指南针：拖动改位置，调大小，隐藏后游戏里也不显示。默认自动贴边。")) {
--                        Button("HUD 设置") { showingHud = true }
--                            // The sheet sits on the button, not on the Section: SwiftUI hands a Section's modifiers to every row, so one tap presented a picker per row and they invalidated each other (LNPANDY/NX2Apple#315).
+                 }
+-                Box {
+-                    HStack(spacing: 12) {
+-                        RowLabel(icon: "rectangle.dashed", changed: hud.anyManual, changedHelp: "Manual HUD settings") {
+-                            Text("HUD 设置")
+-                            Text(hud.anyManual ? "已有手动 HUD 设置，优先于自动贴边。" : "预览游戏画面里的金币、月亮、生命和指南针：拖动改位置，调大小，隐藏后游戏里也不显示。默认自动贴边。")
+-                                .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+-                        }
+-                        Spacer(minLength: 8)
+-                        Button("打开") { showingHud = true }
 -                            .sheet(isPresented: $showingHud) { HudEditorView(settings: hud) }
 -                    }
-                     GameDataSection()
-                     CloudSavesSection()
-                     Section {
-@@ -246,15 +238,14 @@ public func dmShowLauncher(_ viewController: UnsafeMutableRawPointer, _ done: @c
-     // env key, falling back to the English in launcher.json.
-     let model = LauncherModel(LauncherText.localizedSettings(file.settings))
+-                }
+                 Box(inset: false) {
+                     AdvancedNavRow(changed: advancedChangedCount, open: openAdvanced)
+                 }
+@@ -416,14 +402,13 @@ public func dmShowLauncher(_ viewController: UnsafeMutableRawPointer, _ done: @c
+     LauncherChrome.about = "\u{5173}\u{4e8e} %@"
+     let model = LauncherModel(LauncherText.localizedSettings(file.settings))   // rows in Chinese (LauncherText.swift); section names stay English (GameMenu matches "Controls")
      gameMenuModel = model   // the in-game menu shows and saves the same choices (GameMenu.swift)
 -    let hud = HudSettings()   // the HUD editor's settings (HudEditor.swift); its applyToEnvironment() goes in both start paths below
--    if ProcessInfo.processInfo.environment["DM_LAUNCHER"] == "0" { fputs("launcher: off (DM_LAUNCHER=0)\n", stderr); model.applySaved(); hud.applyToEnvironment(); return false }
-+    if ProcessInfo.processInfo.environment["DM_LAUNCHER"] == "0" { fputs("launcher: off (DM_LAUNCHER=0)\n", stderr); model.applySaved(); dm_hud_pad_apply_saved(); return false }
+-    if ProcessInfo.processInfo.environment["DM_LAUNCHER"] == "0" { fputs("launcher: off (DM_LAUNCHER=0)\n", stderr); model.apply(persist: false); hud.applyToEnvironment(); return false }
++    if ProcessInfo.processInfo.environment["DM_LAUNCHER"] == "0" { fputs("launcher: off (DM_LAUNCHER=0)\n", stderr); model.apply(persist: false); dm_hud_pad_apply_saved(); return false }
      let parent = Unmanaged<UIViewController>.fromOpaque(viewController).takeUnretainedValue()
      var host: UIViewController?
 -    let view = LauncherView(m: model, hud: hud) {
 +    let view = LauncherView(m: model) {
          guard let h = host else { return }
-         host = nil
          model.apply()
 -        hud.applyToEnvironment()
 +        dm_hud_pad_apply_saved()
+         LanPlay.finish()
+         host = nil
          h.dismiss(animated: false) { done() }
-     }
-     let h = DmHostingController(rootView: view)
 -- 
 2.43.0
 

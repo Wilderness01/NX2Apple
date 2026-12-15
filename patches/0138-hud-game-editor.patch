@@ -1,8 +1,8 @@
-From 17def83128e3a4505498dcd373237a3f5a2478d7 Mon Sep 17 00:00:00 2001
+From 26ed71e10b50d4098c23eb9f6b75ac2b2f362ed0 Mon Sep 17 00:00:00 2001
 From: seedds <seedds@gmail.com>
 Date: Sun, 15 Nov 2026 09:10:48 +0800
-Subject: [PATCH] 0138: in-game HUD editor UI -- HudGameEditorView + GameMenu
- entry, live env updates
+Subject: [PATCH 035/121] 0138: in-game HUD editor UI -- HudGameEditorView +
+ GameMenu entry, live env updates
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -19,37 +19,24 @@ moves/resizes/hides in real time, no restart. Presented via
 DmHostingController over the topmost view controller (the quit prompt's
 pattern).
 ---
- dm/ios/Sources/GameMenu.swift  |   5 +-
+ dm/ios/Sources/GameMenu.swift  |   1 +
  dm/ios/Sources/HudEditor.swift | 140 +++++++++++++++++++++++++++++++++
- 2 files changed, 143 insertions(+), 2 deletions(-)
+ 2 files changed, 141 insertions(+)
 
 diff --git a/dm/ios/Sources/GameMenu.swift b/dm/ios/Sources/GameMenu.swift
-index eafa4b0..4a6f0ba 100644
+index cf78d2cb..92ee1f84 100644
 --- a/dm/ios/Sources/GameMenu.swift
 +++ b/dm/ios/Sources/GameMenu.swift
-@@ -20,17 +20,18 @@ private func gameMenuItems() -> [UIMenuElement] {
+@@ -144,6 +144,7 @@ func gameMenuItems() -> [UIMenuElement] {
      }
-     let layout = UIMenu(title: LauncherText.text("ui.controllerLayout", "Controller layout"), options: .singleSelection, children: layouts)   // a choice's value shows in its submenu: a subtitle would make each row two lines
-     let padSettings = UIAction(title: "按键设置") { _ in dm_gamepad_open_pad_settings() }   // the button editor (DmGamepad.m): the icons' size and where they sit
-+    let hudSettings = UIAction(title: "HUD 设置") { _ in dm_hud_open_game_editor() }   // (0137) the in-game HUD editor: size slider, X/Y steppers, true hide, live in the running game
+     if dm_pad_custom_offered() { controls.append(touchControlsMenu()) }
+     controls.append(UIAction(title: "按键设置") { _ in dm_gamepad_open_pad_settings() })   // the button editor (DmGamepad.m): the icons' size and where they sit
++    controls.append(UIAction(title: "HUD \u{8bbe}\u{7f6e}") { _ in dm_hud_open_game_editor() })   // (0137) the in-game HUD editor: size slider, X/Y steppers, true hide, live in the running game
      var items: [UIMenuElement] = []
      var placed = false
      if let m = gameMenuModel {
-         for section in m.sections {
--            var rows: [UIMenuElement] = section == "Controls" ? [layout, padSettings] : []
-+            var rows: [UIMenuElement] = section == "Controls" ? [layout, padSettings, hudSettings] : []
-             if section == "Controls" { placed = true }
-             for s in m.rows(in: section) where (s.kind == "choice" || s.kind == "toggle") && dm_setting_live(s.env, nil) { rows.append(gameMenuRow(m, s)) }
-             if !rows.isEmpty { items.append(UIMenu(options: .displayInline, children: rows)) }
-         }
-     }
--    if !placed { items.insert(UIMenu(options: .displayInline, children: [layout, padSettings]), at: 0) }
-+    if !placed { items.insert(UIMenu(options: .displayInline, children: [layout, padSettings, hudSettings]), at: 0) }
-     items.append(Unmanaged<UIMenu>.fromOpaque(dm_quit_menu()).takeRetainedValue())   // Quit <game>, last and on its own: it opens the quit prompt (front_ios.m)
-     return items
- }
 diff --git a/dm/ios/Sources/HudEditor.swift b/dm/ios/Sources/HudEditor.swift
-index 542dff4..130791b 100644
+index 542dff4b..130791b2 100644
 --- a/dm/ios/Sources/HudEditor.swift
 +++ b/dm/ios/Sources/HudEditor.swift
 @@ -229,6 +229,18 @@ final class HudSettings: ObservableObject {
