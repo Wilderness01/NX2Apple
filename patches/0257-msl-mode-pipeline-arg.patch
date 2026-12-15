@@ -1,0 +1,22 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: seedds <seedds@gmail.com>
+Date: Tue, 15 Dec 2026 14:52:55 +0800
+Subject: [PATCH] 0257: pass msl_mode into the build pipeline
+
+---
+ scripts/build_ipa_from_nsp.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
+index 0d4538ad7..0d83827c3 100755
+--- a/scripts/build_ipa_from_nsp.py
++++ b/scripts/build_ipa_from_nsp.py
+@@ -5424,7 +5424,7 @@ def _main(args, cleanup):
+ 
+ 
+ def _run_build_pipeline(
+-    args, repo, prepare_xcode, platform, mac, mac_pack, seen_shaders, shell_fw, keep, romfs_mode, shader_files,
++    args, repo, prepare_xcode, platform, mac, mac_pack, seen_shaders, shell_fw, keep, romfs_mode, shader_files, msl_mode,
+     from_seed_arg, seed_root, prefill_msl, nsp_dir, nup, aoc_dir, dump, existing, keys, user_icon, spare_icon,
+     gamemod, lang_in, want_lang, env, py, app, fam, g, reg, provisional, shadowed, derived, pkg_ver, versions,
+     work, out_ipa, project, workspace, saved_signing, xlate, logs, picks, nup_label, ex, heapck, nx, dirs, sv,
