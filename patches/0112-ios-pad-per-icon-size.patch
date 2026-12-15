@@ -1,7 +1,7 @@
-From 6cb13dd417ff9ff37cb7e5c297f8f462091a78e2 Mon Sep 17 00:00:00 2001
+From 7d99b1bf4091d26ea919d9e86ef6a7014752a399 Mon Sep 17 00:00:00 2001
 From: seedds <seedds@gmail.com>
 Date: Wed, 11 Nov 2026 09:53:15 +0000
-Subject: [PATCH] Pad: per-icon size in the button editor (0112)
+Subject: [PATCH 010/121] Pad: per-icon size in the button editor (0112)
 
 The button editor's size slider tunes only the selected icon now:
 tap an icon to select it (a ring around it, its name in the hint
@@ -16,19 +16,19 @@ floating stick is not adjustable.
  1 file changed, 119 insertions(+), 45 deletions(-)
 
 diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
-index 5b6052c..ae297c5 100644
+index 526e9bd4..1ea266b4 100644
 --- a/dm/ios/Sources/DmGamepad.m
 +++ b/dm/ios/Sources/DmGamepad.m
 @@ -12,7 +12,7 @@
- //   Touch-down ownership (dm_pad_menu_takes and dm_pad_hit in DmPadGeometry.h): the menu button where it is nearer than a locked key (a view of its own, DmMenuButton), locked keys next (shoulders, − / +, L3 / R3), the jump and photo buttons next, then whichever of the diamond and the left stick has the smallest distance / grab radius (the left half holds the floating stick),
- //     then in 3D the right stick for a touch in the right third. X, ZR, R, L3, R3 and the D-pad are hidden and disabled: a touch on one of them falls through to the floating stick (left half) or the right stick (right third) instead.
+ //   Line skin (0110, fork): the buttons are the line set (dm/ios/Sources/PadIcons/pad_line_*.png, bundled as resources), the only button set;
+ //     ZL is the ground-pound icon, L the camera icon, Y the attack icon, A and B their letters, + / − / gear their line icons; a jump button
+ //     left of the diamond (B) and a photo button left of it (D-pad down). The in-game menu's "按键设置" (button settings) opens the button
+-//     editor: a slider for the icons' size and dragging the icons to move them, saved in NSUserDefaults (DmPadLineLayout). See "The line skin" below.
++//     editor: tapping an icon selects it, a slider for the selected icon's own size and dragging the icons to move them, saved per icon in NSUserDefaults (DmPadLineLayout). See "The line skin" below.
+ //   Touch-down ownership (DmPadGeometry.h): the menu button where it is nearer than a locked key (a view of its own, DmMenuButton), locked keys next (shoulders, − / +, L3 / R3), then whichever of the diamond, the D-pad and the left stick has the smallest distance / grab radius (the left stick's grab circle borders the D-pad),
+ //     then the right stick for a touch in the right third.
  //   The player can move single controls in the shell's settings (DM_TOUCH_LAYOUT, one arrangement per layout): the geometry places each only where it fits and keeps the rest where they were.
--//   The in-game menu's "按键设置" (button settings) opens a panel above the game: a slider for the icons' size and dragging the icons to move them, saved in NSUserDefaults (DmPadLineLayout) so it survives a restart. See "The line skin" below.
-+//   The in-game menu's "按键设置" (button settings) opens a panel above the game: tapping an icon selects it, a slider for the selected icon's own size and dragging the icons to move them, saved per icon in NSUserDefaults (DmPadLineLayout) so it survives a restart. See "The line skin" below.
- //   Everything hugs the edges and corners to leave the picture room; each control is one
- //   image layer (dm/ios/Sources/PadIcons/pad_line_*.png, the line set, bundled as resources):
- //   the artwork never changes on press (no pressed state), only the left stick's knob moves,
-@@ -50,6 +50,7 @@ enum { B_A = 0, B_B, B_X, B_Y, B_LS, B_RS, B_L, B_R, B_ZL, B_ZR, B_PLUS, B_MINUS
+@@ -51,6 +51,7 @@ enum { B_A = 0, B_B, B_X, B_Y, B_LS, B_RS, B_L, B_R, B_ZL, B_ZR, B_PLUS, B_MINUS
  enum { E_A = 0, E_B, E_Y, E_ZL, E_L, E_MINUS, E_PLUS, E_JUMP, E_PHOTO, E_N };   // the movable controls (the button editor); others are hidden (X, ZR, R, L3, R3, D-pad), fixed (the menu) or floating (the stick)
  enum { G_A = 0, G_B, G_Y, G_ZL, G_L, G_PLUS, G_MINUS, G_JUMP, G_PHOTO, G_MENU, G_N };   // the controls with a glass disc behind them (0111)
  static NSString *const k_lineEditKeys[E_N] = {@"a", @"b", @"y", @"zl", @"l", @"minus", @"plus", @"jump", @"photo"};   // the NSUserDefaults offsets' keys
@@ -36,7 +36,7 @@ index 5b6052c..ae297c5 100644
  enum { C_NONE = 0, C_STICK, C_DPAD, C_FACE, C_BTN, C_GAME };   // which control a touch holds; C_GAME: none, the touch goes to the game's touch screen (finger slot << 8)
  
  static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
-@@ -168,7 +169,10 @@ static void pads_start(void);   // Physical controllers, below
+@@ -336,7 +337,10 @@ static int cp_handle_key(GCKeyCode code, BOOL pressed);   // Controller applet p
      UIVisualEffectView *_glassView[G_N];           // iOS 26+: the real Liquid Glass behind each icon (nil below iOS 26)
      CAGradientLayer *_glassDisc[G_N];              // below iOS 26: a vector glass disc drawn in code (nil on iOS 26+)
      CGPoint _lCentre;                              // the floating left stick's centre: where its touch landed
@@ -48,8 +48,8 @@ index 5b6052c..ae297c5 100644
      NSMutableDictionary<NSString *, NSValue *> *_lineOffsets;   // the drag offsets, points from each control's built-in centre (NSUserDefaults DmPadLineLayout)
      BOOL _editing;                                 // the button editor is open: touches drag controls instead of pressing them
      UIView *_editBar; UISlider *_editSlider;       // the editor's bar: the size slider, hint and Done
-@@ -456,8 +460,8 @@ static int lockedKey(int c) {   // DmPadGeometry.h's control → the key it pres
-     return dm_pad_menu_takes(self.geo, _full, _layout.separated, p);
+@@ -1053,8 +1057,8 @@ static int lockedKey(int c) {   // DmPadGeometry.h's control → the key it pres
+     return dm_pad_locked_at(self.geo, self.stickClicksOn, _layout.separated, p, &kd) < 0 || d < kd;
  }
  - (uint64_t)faceAt:(CGPoint)p {   // keys under the finger in the diamond (between two keys both count)
 -    uint64_t m = 0; CGFloat r = self.faceHitR;
@@ -59,7 +59,7 @@ index 5b6052c..ae297c5 100644
      return m;
  }
  - (uint64_t)dpadAt:(CGPoint)p {   // 8 directions: 45° each, diagonals press two keys; a small centre circle counts as none
-@@ -615,7 +619,7 @@ static CGRect growRect(CGRect r, CGFloat fill) {   // grow a rect about its cent
+@@ -1276,7 +1280,7 @@ static CGRect growRect(CGRect r, CGFloat fill) {   // grow a rect about its cent
      UIWindowScene *ws = self.window.windowScene; if (ws) atomic_store(&g_iface_orient, (int)ws.effectiveGeometry.interfaceOrientation);
      [CATransaction begin]; [CATransaction setDisableActions:YES];
      _controls.frame = self.layer.bounds;
@@ -68,7 +68,7 @@ index 5b6052c..ae297c5 100644
      for (int i = 0; i < (int)(sizeof k_btns / sizeof *k_btns); i++) { int b = k_btns[i];
          if (isDrop(b)) {   // ZL / L are round buttons: a square frame on the drop centre (ZR / R are hidden)
              CGPoint c = [self dropCenter:b];
-@@ -624,12 +628,12 @@ static CGRect growRect(CGRect r, CGFloat fill) {   // grow a rect about its cent
+@@ -1285,12 +1289,12 @@ static CGRect growRect(CGRect r, CGFloat fill) {   // grow a rect about its cent
              CGPoint c = [self clickCenter:b]; _key[b].frame = growRect(squareFrame(c, 2 * self.geo->clickR), k_padFill[b]);   // L3 / R3 are hidden (applyLayout)
          } else {   // + / - are circles in this set, not pills: a square frame on the pill's centre
              CGRect pr = [self pillRect:b]; CGPoint pc = CGPointMake(CGRectGetMidX(pr), CGRectGetMidY(pr));
@@ -82,17 +82,17 @@ index 5b6052c..ae297c5 100644
 +    _jump.frame = growRect(squareFrame([self jumpCenter], 2 * [self lineExtraRFor:E_JUMP]), DM_PAD_LINE_FILL);
 +    _photo.frame = growRect(squareFrame([self photoCenter], 2 * [self lineExtraRFor:E_PHOTO]), DM_PAD_LINE_FILL);
      CGFloat mr = self.geo->swapR; CGPoint mc = self.menuCenter;
-     _menu.frame = growRect(squareFrame(mc, 2 * mr), k_padMenuFill); _menu.layer.cornerRadius = _menu.frame.size.width / 2;
-     for (int g = 0; g < G_N; g++) {   // the glass follows its button: the same centre and size, through the size slider and drags (the geometry already carries them)
-@@ -645,6 +649,7 @@ static CGRect growRect(CGRect r, CGFloat fill) {   // grow a rect about its cent
-     [CATransaction commit];
-     [self placeHint];
+     if (_menuDragging) {
+         CGRect area = self.menuTravelArea;
+@@ -1315,6 +1319,7 @@ static CGRect growRect(CGRect r, CGFloat fill) {   // grow a rect about its cent
+     if (!_padHint.hidden) [self placePadHint];
+     else if (_padConnected && !_menuIsOpen && !UIAccessibilityIsVoiceOverRunning() && !_padHintShown && _padHintWords.length && !CGRectIsEmpty(self.bounds)) [self showMenu];
      [self layoutEditBar];
 +    [self layoutEditHighlight];
      [self refresh];
  }
  
-@@ -660,15 +665,15 @@ static CGRect growRect(CGRect r, CGFloat fill) {   // grow a rect about its cent
+@@ -1330,15 +1335,15 @@ static CGRect growRect(CGRect r, CGFloat fill) {   // grow a rect about its cent
  }
  - (CGRect)glassFrame:(int)g {   // the button's own square (the icon frame is the same square grown by 1/fill)
      switch (g) {
@@ -115,7 +115,7 @@ index 5b6052c..ae297c5 100644
          default: return squareFrame(self.menuCenter, 2 * self.geo->swapR);
      }
  }
-@@ -734,20 +739,34 @@ static BOOL g_hintShown;   // once per launch
+@@ -1404,20 +1409,34 @@ static BOOL g_hintShown;   // once per launch
  
  // ---- The line skin: extra buttons, size and drag offsets, the button editor ----
  // The line icons' 0.95 fill (k_padFill) is measured on the shipped PNGs; the exported layout
@@ -160,7 +160,7 @@ index 5b6052c..ae297c5 100644
      static const int faceMoved[] = {0, 1, 3}; static NSString *const faceNames[] = {@"a", @"b", @"y"};   // faceKey[] is A B X Y
      BOOL split = NO;
      for (unsigned i = 0; i < 3; i++) { CGPoint o = [self lineOffset:faceNames[i]]; g->faceKey[faceMoved[i]].x += o.x; g->faceKey[faceMoved[i]].y += o.y; if (o.x || o.y) split = YES; }
-@@ -758,25 +777,33 @@ static BOOL g_hintShown;   // once per launch
+@@ -1428,25 +1447,33 @@ static BOOL g_hintShown;   // once per launch
      for (unsigned i = 0; i < 2; i++) { CGPoint o = [self lineOffset:pillNames[i]]; g->pill[pillMoved[i]].origin.x += o.x; g->pill[pillMoved[i]].origin.y += o.y; }
  }
  // The extra buttons: jump is left of the diamond's Y at the diamond's height, photo left of jump.
@@ -201,7 +201,7 @@ index 5b6052c..ae297c5 100644
      NSDictionary *o = d[@"offsets"];
      if ([o isKindOfClass:[NSDictionary class]]) for (NSString *name in o) {
          NSArray *v = o[name];
-@@ -787,14 +814,18 @@ static NSString *const k_line_layout_key = @"DmPadLineLayout";
+@@ -1457,14 +1484,18 @@ static NSString *const k_line_layout_key = @"DmPadLineLayout";
  - (void)saveLineLayout {
      NSMutableDictionary *o = [NSMutableDictionary dictionary];
      for (NSString *name in _lineOffsets) { CGPoint p = [_lineOffsets[name] CGPointValue]; o[name] = @[@(p.x), @(p.y)]; }
@@ -224,7 +224,7 @@ index 5b6052c..ae297c5 100644
  - (void)buildEditBar {
      _editBar = [[UIView alloc] init];
      _editBar.backgroundColor = [[UIColor blackColor] colorWithAlphaComponent:0.6];
-@@ -807,7 +838,7 @@ static NSString *const k_line_layout_key = @"DmPadLineLayout";
+@@ -1477,7 +1508,7 @@ static NSString *const k_line_layout_key = @"DmPadLineLayout";
      size.text = @"大小"; size.textColor = UIColor.whiteColor; size.font = [UIFont systemFontOfSize:13]; size.textAlignment = NSTextAlignmentRight;
      [_editBar addSubview:size];
      _editSlider = [[UISlider alloc] init];
@@ -233,7 +233,7 @@ index 5b6052c..ae297c5 100644
      [_editSlider addTarget:self action:@selector(editSliderChanged:) forControlEvents:UIControlEventValueChanged];
      [_editSlider addTarget:self action:@selector(editSliderDone:) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside];
      [_editBar addSubview:_editSlider];
-@@ -819,6 +850,12 @@ static NSString *const k_line_layout_key = @"DmPadLineLayout";
+@@ -1489,6 +1520,12 @@ static NSString *const k_line_layout_key = @"DmPadLineLayout";
      hint.text = @"拖动图标可以移动位置"; hint.textColor = UIColor.whiteColor; hint.font = [UIFont systemFontOfSize:12]; hint.textAlignment = NSTextAlignmentCenter;
      [_editBar addSubview:hint];
      [self addSubview:_editBar];
@@ -246,16 +246,16 @@ index 5b6052c..ae297c5 100644
  }
  - (void)layoutEditBar {   // the bar's top row (title, size label, slider, Done), the hint below, centred at the top
      if (!_editBar) return;
-@@ -837,7 +874,7 @@ static NSString *const k_line_layout_key = @"DmPadLineLayout";
+@@ -1507,7 +1544,7 @@ static NSString *const k_line_layout_key = @"DmPadLineLayout";
      _editing = YES;
-     [self updateControlVisibility];
+     [self updateControlsVisibility];
      _editBar.hidden = NO;
 -    _editSlider.value = _lineScale;
 +    [self selectEditControl:E_A];   // A is selected by default, so the slider always has a target
      [self setNeedsLayout];
  }
  - (void)closePadSettings {   // Done: save the layout and go back to playing
-@@ -849,8 +886,8 @@ static NSString *const k_line_layout_key = @"DmPadLineLayout";
+@@ -1519,8 +1556,8 @@ static NSString *const k_line_layout_key = @"DmPadLineLayout";
      _editBar.hidden = YES;
      [self setNeedsLayout];
  }
@@ -266,7 +266,7 @@ index 5b6052c..ae297c5 100644
      _geoValid = NO;
      [self setNeedsLayout];
  }
-@@ -858,6 +895,42 @@ static NSString *const k_line_layout_key = @"DmPadLineLayout";
+@@ -1528,6 +1565,42 @@ static NSString *const k_line_layout_key = @"DmPadLineLayout";
      (void)s;
      [self saveLineLayout];
  }
@@ -309,7 +309,7 @@ index 5b6052c..ae297c5 100644
  - (CGPoint)editCentre:(int)e {   // a movable control's centre where it is now (with its stored offset)
      switch (e) {
          case E_A: return [self facePos:B_A]; case E_B: return [self facePos:B_B]; case E_Y: return [self facePos:B_Y];
-@@ -869,19 +942,20 @@ static NSString *const k_line_layout_key = @"DmPadLineLayout";
+@@ -1539,19 +1612,20 @@ static NSString *const k_line_layout_key = @"DmPadLineLayout";
  }
  - (CGFloat)editRadius:(int)e {   // a movable control's hit radius, in points
      switch (e) {

@@ -1,8 +1,8 @@
-From f6b096ccfe918f4c8b0ae35444d52c4e94402339 Mon Sep 17 00:00:00 2001
+From 86bf6bebb46b2b4b9d6bc29e48a56ef0fd32fa3e Mon Sep 17 00:00:00 2001
 From: Wilderness01 <140787484+Wilderness01@users.noreply.github.com>
 Date: Mon, 9 Nov 2026 12:08:55 +0000
-Subject: [PATCH] Ultrawide: hook every calcMatrix vtable and follow the
- picture-shape setting
+Subject: [PATCH 004/121] Ultrawide: hook every calcMatrix vtable and follow
+ the picture-shape setting
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -19,11 +19,11 @@ Issue: Wilderness01/NX2Apple#1
  dm/games/settings.tsv              |   2 +-
  dm/host/uw.c                       | 326 ++++++++++++++++++++++-------
  dm/host/uw.h                       |  37 ++--
- docs/settings.md                   |   4 +-
- 5 files changed, 277 insertions(+), 96 deletions(-)
+ docs/settings.md                   |   2 +-
+ 5 files changed, 276 insertions(+), 95 deletions(-)
 
 diff --git a/dm/games/0100000000010000/game.tsv b/dm/games/0100000000010000/game.tsv
-index 842746a..cdb292c 100644
+index 842746ae..cdb292c1 100644
 --- a/dm/games/0100000000010000/game.tsv
 +++ b/dm/games/0100000000010000/game.tsv
 @@ -11,6 +11,10 @@ ipa	SuperMarioOdyssey.ipa
@@ -38,20 +38,20 @@ index 842746a..cdb292c 100644
  build	v393216	1.4.1	main=b424be150a8e7d78701cbe7a439d9ebf	subsdk0=93ff8252d975adf07230cb86c83301c5	sdk=fcf93a41b08c5193a1410d262602dc62
  package	v393216
 diff --git a/dm/games/settings.tsv b/dm/games/settings.tsv
-index 75f5e62..f4d45a2 100644
+index 2a1069ea..055cf022 100644
 --- a/dm/games/settings.tsv
 +++ b/dm/games/settings.tsv
-@@ -29,7 +29,7 @@ DM_RUMBLE	toggle	-	1	always	Controls	Game rumble		level=basic
- DM_RUMBLE_GAIN	range	0:3:0.1	1.0	always	Controls	Rumble strength		needs=DM_RUMBLE=1
- DM_RUMBLE_MIN	range	0:0.9:0.05	0	always	Controls	Rumble cutoff
- DM_PAD_PRESS_TO_JOIN	toggle	-	0	always	Controls	Press a button to join
--DM_SCREEN_ASPECT	choice	auto=Match screen?platform:ios,1.43=iPhone Duo screen (1.43:1),0=16:9 (Switch)	auto|0	DM_GAME_SCREEN_ASPECT!=0	Game	Picture shape	Renders about a quarter more pixels: a little slower and warmer.
-+DM_SCREEN_ASPECT	choice	auto=Match screen?platform:ios,1.43=iPhone Duo screen (1.43:1),1.333=iPad (4:3),0=16:9 (Switch)	auto|0	DM_GAME_SCREEN_ASPECT!=0	Game	Picture shape	Renders about a quarter more pixels: a little slower and warmer.
+@@ -58,7 +58,7 @@ DM_SW2	toggle	-	0	always	Controls	Switch 2 controllers	Plays Joy-Con 2 and Pro C
+ DM_NETWORK	toggle	lan/off	0	always	Controls	LAN play	Finds other players on the same Wi-Fi. For Ethernet, enter peer addresses. The system asks for local network access when this is turned on. If a player does not appear, add their address.	level=basic
+ DM_MIC	toggle	-	0	mac-mic	Controls	Microphone	Lets the game hear your microphone. macOS asks for access when you launch with this enabled.	level=basic
+ DM_MIC_GAIN	range	1:8:0.5	1	mac-mic	Controls	Microphone gain		needs=DM_MIC=1
+-DM_SCREEN_ASPECT	choice	auto=Match screen?platform:ios,portrait-full=Portrait full screen?platform:ios,1.6=MacBook (16:10)?platform:mac,1.43=iPhone Duo screen (1.43:1),0=16:9 (Switch)	auto|0	fixups:SCREEN_ASPECT	Game	Picture shape	Taller shapes render more pixels and can increase GPU time and heat. Portrait full screen extends the portrait picture to the top of the screen past the Dynamic Island.
++DM_SCREEN_ASPECT	choice	auto=Match screen?platform:ios,portrait-full=Portrait full screen?platform:ios,1.6=MacBook (16:10)?platform:mac,1.43=iPhone Duo screen (1.43:1),1.333=iPad (4:3),0=16:9 (Switch)	auto|0	fixups:SCREEN_ASPECT	Game	Picture shape	Taller shapes render more pixels and can increase GPU time and heat. Portrait full screen extends the portrait picture to the top of the screen past the Dynamic Island.
  DM_PRESENT_SNAP	toggle	-	DM_GAME_PRESENT_SNAP	gfxapi:nvn	Performance	Frame buffering	Up to one frame more display latency.
  DM_PSO_MTL4	toggle	-	DM_GAME_PSO_MTL4|1	gfxapi:nvn	Performance	Metal 4 pipelines	Keeps a pipeline archive; uses more memory.
  DM_PSO_PREBUILD	toggle	-	1	gfxapi:nvn	Performance	Pipeline prebuild	The first start waits a few minutes for it, once.	needs=DM_PSO_MTL4=1
 diff --git a/dm/host/uw.c b/dm/host/uw.c
-index acea75b..d255b2f 100644
+index acea75b6..d255b2fd 100644
 --- a/dm/host/uw.c
 +++ b/dm/host/uw.c
 @@ -18,12 +18,28 @@
@@ -522,7 +522,7 @@ index acea75b..d255b2f 100644
      // follows it — without this the shape stays the default 1920x1080 and the picture is letterboxed even when the camera is widened.
      if (g_st.enabled) uw_set_present_shape(d8);
 diff --git a/dm/host/uw.h b/dm/host/uw.h
-index 0a13e6a..4bfd2a5 100644
+index 0a13e6aa..4bfd2a52 100644
 --- a/dm/host/uw.h
 +++ b/dm/host/uw.h
 @@ -1,9 +1,15 @@
@@ -582,27 +582,18 @@ index 0a13e6a..4bfd2a5 100644
  
  // DM_UW_SQUEEZE=1 (UI squeeze). Default off.
 diff --git a/docs/settings.md b/docs/settings.md
-index f19ca21..47f4d9e 100644
+index 52382b08..fb80ec10 100644
 --- a/docs/settings.md
 +++ b/docs/settings.md
-@@ -81,7 +81,7 @@ iPhone and iPad. **Fit**, the default, shows the game's picture (16:9, or the ta
+@@ -124,7 +124,7 @@ Turn it on under **Advanced settings** on the start screen or in the in-game gea
  
  ### Picture shape
  
 -Games whose profile supports it (Breath of the Wild, Animal Crossing: New Horizons). **iPhone Duo screen (1.43:1)** renders a taller picture of the Duo's own shape: the sides of 16:9 with more above and below, and the HUD at the screen's edges. **16:9** is the Switch's picture. The taller picture has about a quarter more pixels, so it runs a little slower and warmer.
 +Games whose profile supports it (Breath of the Wild, Animal Crossing: New Horizons). **iPhone Duo screen (1.43:1)** renders a taller picture of the Duo's own shape: the sides of 16:9 with more above and below, and the HUD at the screen's edges. **iPad (4:3)** renders a taller picture of the iPad's own shape: the sides of 16:9 with more above and below, and the HUD at the screen's edges. **16:9** is the Switch's picture. The taller picture has about a quarter more pixels, so it runs a little slower and warmer.
  
- ### Frame-rate counter
+ ### Rotation
  
-@@ -262,7 +262,7 @@ A line like `DM_PRESENT_SNAP=0` in `Documents/env.txt` (in the Files app, under
- | Display mode (Mac) | `DM_FULLSCREEN` | `1` fullscreen, `0` a window |
- | Cloud saves folder (Mac) | `DM_SAVE_SYNC` | a folder; `icloud`: iCloud Drive › nxnative Saves; `0`: off |
- | Picture (iPhone and iPad) | `DM_PICTURE_FIT` | `fit` 16:9 with black bars, `fill` covers the screen, cropped |
--| Picture shape | `DM_SCREEN_ASPECT` | `auto` the app window's own shape where it is taller than 16:9 (iPad 4:3, iPhone Duo 1.43:1), else 16:9 (iOS only); `1.43` the iPhone Duo's shape, `0` 16:9 |
-+| Picture shape | `DM_SCREEN_ASPECT` | `auto` the app window's own shape where it is taller than 16:9 (iPad 4:3, iPhone Duo 1.43:1), else 16:9 (iOS only); `1.43` the iPhone Duo's shape, `1.333` the iPad's shape, `0` 16:9 |
- | Frame-rate counter | `DM_SHOW_FPS` | `1`, `0` |
- | Touch feedback | `DM_TOUCH_HAPTICS` | `1`, `0` |
- | Game rumble | `DM_RUMBLE` | `1`, `0` |
 -- 
 2.43.0
 

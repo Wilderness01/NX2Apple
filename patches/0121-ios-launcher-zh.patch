@@ -1,239 +1,241 @@
-From b15edaa888c8816c476e6db42b7210f4fcb265a4 Mon Sep 17 00:00:00 2001
+From 9ce890aec2f9379a40e489c448e9985d1c602f21 Mon Sep 17 00:00:00 2001
 From: seedds <seedds@gmail.com>
 Date: Thu, 12 Nov 2026 15:18:26 +0000
-Subject: [PATCH] 0121: the single-game iOS launcher in Chinese (V1.3.15)
+Subject: [PATCH 018/121] 0121: the single-game iOS launcher in Chinese
+ (V1.3.15)
 
 The DmIOS launcher renders launcher.json rows verbatim, and launcher.json carries English only (dm/games/settings.py). The Mac launcher and the iOS shell translate each row at display time through the fork's l10n table (frontend/l10n/*.json), keyed launch.set.<ENV>, launch.set.<ENV>.note, launch.opt.<ENV>.<value> and launch.section.<Name>; a key the table does not have keeps the English. The DmIOS app does not bundle that table, so LauncherText.swift carries the Chinese strings itself (as \u{...} escapes: the engine writes Chinese as escapes, never as characters), generated from frontend/l10n/zh.json, and translates rows, section headings and the launcher's own chrome strings at display time, falling back to English for a row this build does not know. The model keeps the English section names, so GameMenu.swift's "Controls" match and the shared Mac window are unaffected. iPad (4:3) has no launch.opt key in zh.json; it is added here as iPad (4:3).
 ---
- dm/ios/Sources/GameMenu.swift     |  10 +-
- dm/ios/Sources/Launcher.swift     |  53 +++++-----
- dm/ios/Sources/LauncherRow.swift  |   2 +-
+ dm/ios/Sources/GameMenu.swift     |   9 ++
+ dm/ios/Sources/Launcher.swift     |  55 ++++++-----
+ dm/ios/Sources/LauncherRow.swift  |  20 +++-
  dm/ios/Sources/LauncherText.swift | 155 ++++++++++++++++++++++++++++++
- 4 files changed, 188 insertions(+), 32 deletions(-)
+ 4 files changed, 209 insertions(+), 30 deletions(-)
  create mode 100644 dm/ios/Sources/LauncherText.swift
 
 diff --git a/dm/ios/Sources/GameMenu.swift b/dm/ios/Sources/GameMenu.swift
-index c21379e..eafa4b0 100644
+index 82ea341d..cf78d2cb 100644
 --- a/dm/ios/Sources/GameMenu.swift
 +++ b/dm/ios/Sources/GameMenu.swift
-@@ -8,17 +8,17 @@ var gameMenuModel: LauncherModel?   // the settings screen's model (Launcher.swi
+@@ -122,6 +122,15 @@ private func currentShellMenu() -> ShellMenuPayload? {
  
  @_cdecl("dm_game_menu")
  public func dmGameMenu() -> UnsafeMutableRawPointer {
--    let title = gameMenuModel != nil ? "More settings on the start screen" : ""
-+    let title = gameMenuModel != nil ? LauncherText.text("ui.moreSettings", "More settings on the start screen") : ""
++    // Fork: Chinese gear-menu labels through the upstream payload (docs/frontends.md order),
++    // unless a front end already supplied its own. Set here, not in the launcher, so the
++    // DM_LAUNCHER=0 path is covered too; the enums read getenv each time they are used.
++    if getenv("DM_GAME_MENU_TEXT") == nil {
++        setenv("DM_GAME_MENU_TEXT", "\u{66f4}\u{591a}\u{8bbe}\u{7f6e}\u{5728}\u{5f00}\u{59cb}\u{754c}\u{9762}\\n\\n\u{89e6}\u{5c4f}\\n\u{5df2}\u{5728} env.txt \u{4e2d}\u{8bbe}\u{7f6e}\\n\u{622a}\u{56fe}\\n\u{89e6}\u{63a7}\u{8bbe}\u{7f6e}\\n%@\u{ff0c}\u{5df2}\u{5728} env.txt \u{4e2d}\u{8bbe}\u{7f6e}", 1)
++    }
++    if getenv("DM_TOUCH_MENU_TEXT") == nil {
++        setenv("DM_TOUCH_MENU_TEXT", "\u{5927}\u{5c0f}\\n\u{4e0d}\u{900f}\u{660e}\u{5ea6}\\n\u{4ea4}\u{6362} A/B \u{4e0e} X/Y\\n\u{5de6}\u{6447}\u{6746}\\n\u{5341}\u{5b57}\u{952e}\\n\u{53f3}\u{6447}\u{6746}\\nL3 / R3\\n\u{91cd}\u{7f6e}", 1)
++    }
+     let title = (gameMenuModel != nil || currentShellMenu() != nil) ? GameMenuText.moreSettings.text : ""
      let menu = UIMenu(title: title, children: [UIDeferredMenuElement.uncached { done in done(gameMenuItems()) }])   // built each time it opens, so it shows the current choices
      return Unmanaged.passRetained(menu).toOpaque()
- }
- 
- private func gameMenuItems() -> [UIMenuElement] {
--    let names = ["2D", "3D", "Tap"]
-+    let names = ["2D", "3D", LauncherText.text("ui.layoutTap", "Tap")]
-     let layouts = (0..<3).filter { dm_pad_layout_offered(Int32($0)) }.map { l in
-         UIAction(title: names[l], state: dm_pad_layout() == l ? .on : .off) { _ in dm_pad_layout_set(Int32(l)) }
-     }
--    let layout = UIMenu(title: "Controller layout", options: .singleSelection, children: layouts)   // a choice's value shows in its submenu: a subtitle would make each row two lines
-+    let layout = UIMenu(title: LauncherText.text("ui.controllerLayout", "Controller layout"), options: .singleSelection, children: layouts)   // a choice's value shows in its submenu: a subtitle would make each row two lines
-     let padSettings = UIAction(title: "按键设置") { _ in dm_gamepad_open_pad_settings() }   // the button editor (DmGamepad.m): the icons' size and where they sit
-     var items: [UIMenuElement] = []
-     var placed = false
-@@ -41,11 +41,11 @@ private func gameMenuRow(_ m: LauncherModel, _ s: Setting) -> UIMenuElement {
-     func pick(_ v: String) { m.choose(s, v); _ = dm_setting_live(s.env, v) }
-     if s.kind == "toggle" {
-         let a = UIAction(title: s.label, attributes: attributes, state: now == s.onValue ? .on : .off) { _ in pick(now == s.onValue ? s.offValue : s.onValue) }
--        if fixed { a.subtitle = "Set in env.txt" }
-+        if fixed { a.subtitle = LauncherText.text("ui.setInEnvTxt", "Set in env.txt") }
-         return a
-     }
-     let options = s.options ?? []
-     let current = options.first { $0[0] == now }?[1] ?? now
-     let actions = options.map { o in UIAction(title: o[1], attributes: attributes, state: o[0] == now ? .on : .off) { _ in pick(o[0]) } }
--    return UIMenu(title: s.label, subtitle: fixed ? "\(current), set in env.txt" : nil, options: .singleSelection, children: actions)
-+    return UIMenu(title: s.label, subtitle: fixed ? "\(current), \(LauncherText.text("ui.setInEnvTxtInline", "set in env.txt"))" : nil, options: .singleSelection, children: actions)
- }
 diff --git a/dm/ios/Sources/Launcher.swift b/dm/ios/Sources/Launcher.swift
-index 61f1639..6c836f5 100644
+index 64e07e08..e161cddb 100644
 --- a/dm/ios/Sources/Launcher.swift
 +++ b/dm/ios/Sources/Launcher.swift
-@@ -24,32 +24,32 @@ private struct GameDataSection: View {
+@@ -29,13 +29,13 @@ private struct IOSGameDataRow: View {
+ 
      var body: some View {
-         Section {
-             HStack {
--                Text("Game data")
-+                Text(LauncherText.text("ui.gameData", "Game data"))
-                 Spacer()
+         HStack(spacing: 12) {
+-            RowLabel(icon: "folder", changed: !picked.isEmpty, changedHelp: "Custom game data selected") {
++            RowLabel(icon: "folder", changed: !picked.isEmpty, changedHelp: LauncherText.text("ui.gameData", "Game data")) {
+                 HStack(spacing: 6) {
+-                    Text("Game data")
+-                    InfoButton(title: "Game data",
+-                               text: "Pick the game's romfs.img or its RomFS folder. An external drive or iCloud Drive works. The app remembers the choice, and a re-signed build asks once more.")
++                    Text(LauncherText.text("ui.gameData", "Game data"))
++                    InfoButton(title: LauncherText.text("ui.gameData", "Game data"),
++                               text: LauncherText.text("ui.pickGameDataNote", "Pick the game's romfs.img or its RomFS folder. An external drive or iCloud Drive works. The app remembers the choice, and a re-signed build asks once more."))
+                 }
 -                Text(picked.isEmpty ? "This app's folder" : (picked as NSString).lastPathComponent)
 +                Text(picked.isEmpty ? LauncherText.text("ui.appFolder", "This app's folder") : (picked as NSString).lastPathComponent)
-                     .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                     .font(.footnote).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                 if !note.isEmpty {
+                     Text(note).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+@@ -43,11 +43,11 @@ private struct IOSGameDataRow: View {
              }
--            Button(picked.isEmpty ? "Choose game data…" : "Choose a different location…") { picking = true }
-+            Button(picked.isEmpty ? LauncherText.text("ui.chooseGameData", "Choose game data…") : LauncherText.text("ui.chooseDifferentLocation", "Choose a different location…")) { picking = true }
-                 // The sheet sits on the button, not on the Section: SwiftUI hands a Section's modifiers to every row, so one tap presented a picker per row and they invalidated each other (LNPANDY/NX2Apple#315).
-                 .sheet(isPresented: $picking) {
-                     DocumentPicker(types: [.item]) { url in
-                         picking = false
-                         if dm_store_picked_data(url) {
--                            note = "Saved. The game uses this location when you press Play."
-+                            note = LauncherText.text("ui.savedLocation", "Saved. The game uses this location when you press Play.")
-                             refresh()
-                         } else {
--                            note = "That location could not be remembered — try a different one."
-+                            note = LauncherText.text("ui.locationNotRemembered", "That location could not be remembered — try a different one.")
-                         }
-                     } onCancel: { picking = false }
+             Spacer(minLength: 8)
+             if picked.isEmpty {
+-                Button("Choose…", action: choose)
++                Button(LauncherText.text("ui.chooseGameData", "Choose…"), action: choose)
+             } else {
+-                Menu("Change…") {
+-                    Button("Choose a Different Location…", action: choose)
+-                    Button("Use App's Own Data", role: .destructive, action: clear)
++                Menu(LauncherText.text("ui.chooseDifferentLocation", "Change…")) {
++                    Button(LauncherText.text("ui.chooseDifferentLocation", "Choose a Different Location…"), action: choose)
++                    Button(LauncherText.text("ui.useOwnData", "Use App's Own Data"), role: .destructive, action: clear)
                  }
-             if !picked.isEmpty {
--                Button("Use the app's own data again", role: .destructive) {
-+                Button(LauncherText.text("ui.useOwnData", "Use the app's own data again"), role: .destructive) {
-                     dm_clear_picked_data(); refresh(); note = ""
-                 }
+                 .fixedSize()
              }
-         } footer: {
-             Text(note.isEmpty
--                 ? "Pick the game's romfs.img or its RomFS folder — an external drive or iCloud Drive works. The app remembers the choice; a re-signed build asks once more."
-+                 ? LauncherText.text("ui.pickGameDataNote", "Pick the game's romfs.img or its RomFS folder — an external drive or iCloud Drive works. The app remembers the choice; a re-signed build asks once more.")
-                  : note)
-         }
-         .onAppear(perform: refresh)
-@@ -62,7 +62,7 @@ private struct GameDataSection: View {
-         var stale: ObjCBool = false
-         picked = dm_picked_data_path(&stale) ?? ""
-         if stale.boolValue && picked.isEmpty {
--            note = "The location you picked before is no longer readable (the app was signed differently). Please choose it again."
-+            note = LauncherText.text("ui.locationUnreadable", "The location you picked before is no longer readable (the app was signed differently). Please choose it again.")
-         } else if note.isEmpty, let old = dm_old_archive_message() {
-             note = String(cString: old)
-         }
-@@ -80,32 +80,32 @@ private struct CloudSavesSection: View {
+@@ -66,11 +66,11 @@ private struct IOSCloudSavesRow: View {
+ 
      var body: some View {
-         Section {
-             HStack {
--                Text("Cloud saves")
-+                Text(LauncherText.text("ui.cloudSaves", "Cloud saves"))
-                 Spacer()
--                Text(folder.isEmpty ? "Off" : (folder as NSString).lastPathComponent)
-+                Text(folder.isEmpty ? LauncherText.text("ui.off", "Off") : (folder as NSString).lastPathComponent)
-                     .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+         HStack(spacing: 12) {
+-            RowLabel(icon: "icloud", changed: !folder.isEmpty, changedHelp: "Cloud saves enabled") {
++            RowLabel(icon: "icloud", changed: !folder.isEmpty, changedHelp: LauncherText.text("ui.cloudSaves", "Cloud saves")) {
+                 HStack(spacing: 6) {
+-                    Text("Cloud saves")
+-                    InfoButton(title: "Cloud saves",
+-                               text: "Choose a folder in iCloud Drive, and the same one in the Mac app's Cloud saves. The save comes in when the game starts and goes out after each save; a save that is replaced is kept in save-backups.")
++                    Text(LauncherText.text("ui.cloudSaves", "Cloud saves"))
++                    InfoButton(title: LauncherText.text("ui.cloudSaves", "Cloud saves"),
++                               text: LauncherText.text("ui.cloudFolderNote", "Choose a folder in iCloud Drive, and the same one in the Mac app's Cloud saves. The save comes in when the game starts and goes out after each save; a save that is replaced is kept in save-backups."))
+                 }
+                 if !folder.isEmpty {
+                     Text((folder as NSString).lastPathComponent)
+@@ -82,11 +82,11 @@ private struct IOSCloudSavesRow: View {
              }
--            Button(folder.isEmpty ? "Choose a folder in iCloud Drive…" : "Choose a different folder…") { picking = true }
-+            Button(folder.isEmpty ? LauncherText.text("ui.chooseCloudFolder", "Choose a folder in iCloud Drive…") : LauncherText.text("ui.chooseDifferentFolder", "Choose a different folder…")) { picking = true }
-                 // The sheet sits on the button, not on the Section: SwiftUI hands a Section's modifiers to every row, so one tap presented a picker per row and they invalidated each other (LNPANDY/NX2Apple#315).
-                 .sheet(isPresented: $picking) {
-                     DocumentPicker(types: [.folder]) { url in
-                         picking = false
-                         if dm_store_cloud_saves(url) {
--                            note = "Saved. The game uses this folder when you press Play."
-+                            note = LauncherText.text("ui.savedCloudFolder", "Saved. The game uses this folder when you press Play.")
-                             refresh()
-                         } else {
--                            note = "That folder could not be remembered — try a different one."
-+                            note = LauncherText.text("ui.folderNotRemembered", "That folder could not be remembered — try a different one.")
-                         }
-                     } onCancel: { picking = false }
+             Spacer(minLength: 8)
+             if folder.isEmpty {
+-                Button("Choose Folder…", action: choose).disabled(checking)
++                Button(LauncherText.text("ui.chooseCloudFolder", "Choose Folder…"), action: choose).disabled(checking)
+             } else {
+                 Menu("Change…") {
+-                    Button("Choose Another Folder…", action: choose)
+-                    Button("Turn Off Cloud Saves", role: .destructive, action: clear)
++                    Button(LauncherText.text("ui.chooseDifferentFolder", "Choose Another Folder…"), action: choose)
++                    Button(LauncherText.text("ui.turnOffCloudSaves", "Turn Off Cloud Saves"), role: .destructive, action: clear)
                  }
-             if !folder.isEmpty {
--                Button("Turn off cloud saves", role: .destructive) {
-+                Button(LauncherText.text("ui.turnOffCloudSaves", "Turn off cloud saves"), role: .destructive) {
-                     dm_clear_cloud_saves(); refresh(); note = ""
+                 .disabled(checking)
+                 .fixedSize()
+@@ -152,28 +152,28 @@ private struct LauncherView: View {
+             switch (pickerTarget, result) {
+             case (.gameData, .success(let url)):
+                 if dm_store_picked_data(url) {
+-                    gameDataNote = "Saved. The game uses this location when you press Play."
++                    gameDataNote = LauncherText.text("ui.savedLocation", "Saved. The game uses this location when you press Play.")
+                     refreshGameData()
+                 } else {
+-                    gameDataNote = "That location could not be remembered — try a different one."
++                    gameDataNote = LauncherText.text("ui.locationNotRemembered", "That location could not be remembered — try a different one.")
                  }
+             case (.gameData, .failure(let error)):
+                 let ns = error as NSError
+                 if error is CancellationError || (ns.domain == NSCocoaErrorDomain && ns.code == NSUserCancelledError) { return }
+                 fputs("launcher: game-data picker failed: \(error.localizedDescription)\n", stderr)
+-                gameDataNote = "That location could not be opened — try a different one."
++                gameDataNote = LauncherText.text("ui.locationNotRemembered", "That location could not be opened — try a different one.")
+             case (.cloudSaves, .success(let url)):
+                 if dm_store_cloud_saves(url) {
+-                    cloudNote = "Saved. The game uses this folder when you press Play."
++                    cloudNote = LauncherText.text("ui.savedCloudFolder", "Saved. The game uses this folder when you press Play.")
+                     refreshCloudSaves()
+                 } else {
+-                    cloudNote = "That folder could not be remembered — try a different one."
++                    cloudNote = LauncherText.text("ui.folderNotRemembered", "That folder could not be remembered — try a different one.")
+                 }
+             case (.cloudSaves, .failure(let error)):
+                 let ns = error as NSError
+                 if error is CancellationError || (ns.domain == NSCocoaErrorDomain && ns.code == NSUserCancelledError) { return }
+                 fputs("launcher: cloud-save folder picker failed: \(error.localizedDescription)\n", stderr)
+-                cloudNote = "That folder could not be opened — try a different one."
++                cloudNote = LauncherText.text("ui.folderNotRemembered", "That folder could not be opened — try a different one.")
              }
-         } footer: {
-             Text(note.isEmpty
--                 ? "Choose a folder in iCloud Drive, and the same one in the Mac app's Cloud saves. The save comes in when the game starts and goes out after each save; a save that is replaced is kept in save-backups."
-+                 ? LauncherText.text("ui.cloudFolderNote", "Choose a folder in iCloud Drive, and the same one in the Mac app's Cloud saves. The save comes in when the game starts and goes out after each save; a save that is replaced is kept in save-backups.")
-                  : note)
          }
-         .onAppear(perform: refresh)
-@@ -115,7 +115,7 @@ private struct CloudSavesSection: View {
-         var stale: ObjCBool = false
-         folder = dm_cloud_saves_path(&stale) ?? ""
-         if stale.boolValue && folder.isEmpty {
--            note = "The folder you chose before is no longer readable (the app was signed differently). Please choose it again."
-+            note = LauncherText.text("ui.folderUnreadable", "The folder you chose before is no longer readable (the app was signed differently). Please choose it again.")
-         }
-     }
- }
-@@ -169,7 +169,7 @@ private struct LauncherView: View {
-                     }
-                     Text((info("CFBundleDisplayName") as? String) ?? "Game")
-                         .font(.title.weight(.bold)).multilineTextAlignment(.center)
--                    Text("Version \((info("CFBundleShortVersionString") as? String) ?? "")")
-+                    Text("\(LauncherText.text("ui.version", "Version")) \((info("CFBundleShortVersionString") as? String) ?? "")")
-                         .font(.callout).foregroundStyle(.secondary)
-                     playButton
+         .confirmationDialog(SaveSyncReport.chooseTitle, isPresented: isAsking(.choose), titleVisibility: .visible, presenting: report) { r in
+@@ -297,7 +297,7 @@ private struct LauncherView: View {
                  }
-@@ -179,29 +179,28 @@ private struct LauncherView: View {
-                     ForEach(m.sections, id: \.self) { section in
-                         let rows = m.rows(in: section)
-                         if !rows.isEmpty {
--                            Section(section) {
-+                            Section(header: Text(LauncherText.sectionName(section))) {
-                                 ForEach(rows) { SettingRow(s: $0, m: m) }
-                             }
-                         }
-                     }
-                     Section {
--                        Button("Reset to tested defaults") { m.reset() }
-+                        Button(LauncherText.text("ui.resetDefaults", "Reset to tested defaults")) { m.reset() }
-                             .disabled(!m.changed)
-                     } footer: {
--                        Text("Brings back all settings this game was tested with.")
-+                        Text(LauncherText.text("ui.resetDefaultsNote", "Brings back all settings this game was tested with."))
-                     }
--                    Section("HUD") {
-+                    Section(header: Text("HUD"),
-+                            footer: Text(hud.anyManual ? "已有手动 HUD 设置，优先于自动贴边。" : "预览游戏画面里的金币、月亮、生命和指南针：拖动改位置，调大小，隐藏后游戏里也不显示。默认自动贴边。")) {
-                         Button("HUD 设置") { showingHud = true }
-                             // The sheet sits on the button, not on the Section: SwiftUI hands a Section's modifiers to every row, so one tap presented a picker per row and they invalidated each other (LNPANDY/NX2Apple#315).
-                             .sheet(isPresented: $showingHud) { HudEditorView(settings: hud) }
--                    } footer: {
--                        Text(hud.anyManual ? "已有手动 HUD 设置，优先于自动贴边。" : "预览游戏画面里的金币、月亮、生命和指南针：拖动改位置，调大小，隐藏后游戏里也不显示。默认自动贴边。")
-                     }
-                     GameDataSection()
-                     CloudSavesSection()
-                     Section {
-                         HStack {
--                            Text("Memory available")
-+                            Text(LauncherText.text("ui.memoryAvailable", "Memory available"))
-                             Spacer()
-                             Text(ByteCountFormatter.string(fromByteCount: Int64(memory), countStyle: .memory)).monospacedDigit().foregroundStyle(.secondary)
-                         }
-@@ -222,7 +221,7 @@ private struct LauncherView: View {
-     }
+                 Box {
+                     HStack(spacing: 12) {
+-                        RowLabel(icon: "memorychip") { Text("Memory available") }
++                        RowLabel(icon: "memorychip") { Text(LauncherText.text("ui.memoryAvailable", "Memory available")) }
+                         Spacer(minLength: 8)
+                         Text(ByteCountFormatter.string(fromByteCount: Int64(memory), countStyle: .memory))
+                             .monospacedDigit().foregroundStyle(.secondary)
+@@ -331,7 +331,7 @@ private struct LauncherView: View {
  
      @ViewBuilder var playButton: some View {
--        let button = Button(action: play) { Text("Play").font(.title3.weight(.semibold)).frame(maxWidth: 220) }.controlSize(.large)
-+        let button = Button(action: play) { Text(LauncherText.text("ui.play", "Play")).font(.title3.weight(.semibold)).frame(maxWidth: 220) }.controlSize(.large)
+         let button = Button(action: start) {
+-            Label("Play", systemImage: "play.fill").font(.system(.title3, design: .rounded).weight(.semibold)).frame(maxWidth: 220)
++            Label(LauncherText.text("ui.play", "Play"), systemImage: "play.fill").font(.system(.title3, design: .rounded).weight(.semibold)).frame(maxWidth: 220)
+         }.controlSize(.large).disabled(checking)
          if #available(iOS 26.0, *) { button.buttonStyle(.glassProminent) } else { button.buttonStyle(.borderedProminent) }
-     }
- 
-@@ -241,7 +240,9 @@ public func dmShowLauncher(_ viewController: UnsafeMutableRawPointer, _ done: @c
+         if checking {
+@@ -407,7 +407,12 @@ public func dmShowLauncher(_ viewController: UnsafeMutableRawPointer, _ done: @c
      let dir = getenv("DM_APP_DM").map { URL(fileURLWithPath: String(cString: $0)) } ?? Bundle.main.resourceURL?.appendingPathComponent("dm")
      guard let url = dir?.appendingPathComponent("launcher.json"), let data = try? Data(contentsOf: url) else { return false }
      guard let file = try? JSONDecoder().decode(SettingsFile.self, from: data), !file.settings.isEmpty else { fputs("[RED] launcher: dm/launcher.json cannot be read; starting the game\n", stderr); return false }
 -    let model = LauncherModel(file.settings)
-+    // The rows are shown in Chinese (LauncherText.swift): each row by its
-+    // env key, falling back to the English in launcher.json.
-+    let model = LauncherModel(LauncherText.localizedSettings(file.settings))
++    LauncherChrome.setAtLaunch = LauncherText.text("ui.setAtLaunch", "Set at launch")
++    LauncherChrome.setByEnvFile = LauncherText.text("ui.setByEnvFile", "Set by an env file")
++    LauncherChrome.reset = "\u{91cd}\u{7f6e}"
++    LauncherChrome.changedHelp = "\u{5df2}\u{66f4}\u{6539}\u{3002}\u{6d4b}\u{8bd5}\u{9ed8}\u{8ba4}\u{503c}\u{ff1a}%@"
++    LauncherChrome.about = "\u{5173}\u{4e8e} %@"
++    let model = LauncherModel(LauncherText.localizedSettings(file.settings))   // rows in Chinese (LauncherText.swift); section names stay English (GameMenu matches "Controls")
      gameMenuModel = model   // the in-game menu shows and saves the same choices (GameMenu.swift)
      let hud = HudSettings()   // the HUD editor's settings (HudEditor.swift); its applyToEnvironment() goes in both start paths below
-     if ProcessInfo.processInfo.environment["DM_LAUNCHER"] == "0" { fputs("launcher: off (DM_LAUNCHER=0)\n", stderr); model.applySaved(); hud.applyToEnvironment(); return false }
+     if ProcessInfo.processInfo.environment["DM_LAUNCHER"] == "0" { fputs("launcher: off (DM_LAUNCHER=0)\n", stderr); model.apply(persist: false); hud.applyToEnvironment(); return false }
 diff --git a/dm/ios/Sources/LauncherRow.swift b/dm/ios/Sources/LauncherRow.swift
-index 82fa3b3..a7a53a8 100644
+index 4d63ee3c..807f5698 100644
 --- a/dm/ios/Sources/LauncherRow.swift
 +++ b/dm/ios/Sources/LauncherRow.swift
-@@ -13,7 +13,7 @@ struct SettingRow: View {
-     private var locked: Bool { m.fixed.contains(s.env) }
-     private var note: String {
-         guard locked else { return s.note }
--        return (s.note.isEmpty ? "" : s.note + " · ") + (m.fromLaunch.contains(s.env) ? "Set at launch" : "Set by an env file")
-+        return (s.note.isEmpty ? "" : s.note + " · ") + (m.fromLaunch.contains(s.env) ? LauncherText.text("ui.setAtLaunch", "Set at launch") : LauncherText.text("ui.setByEnvFile", "Set by an env file"))
+@@ -92,6 +92,16 @@ struct Box<Rows: View>: View {
+ }
+ 
+ /// A row's label: its symbol in the first line, the lines beside it. The symbol takes the accent colour while the row's setting differs from its tested default.
++/// Chrome strings the iOS launcher localizes (Launcher.swift dmShowLauncher sets them);
++/// the Mac window leaves the English defaults.
++enum LauncherChrome {
++    static var setAtLaunch = "Set at launch"
++    static var setByEnvFile = "Set by an env file"
++    static var reset = "Reset"
++    static var changedHelp = "Changed. Tested default: %@"   // %@ = default label
++    static var about = "About %@"                            // %@ = setting label
++}
++
+ struct RowLabel<Lines: View>: View {
+     let icon: String
+     var changed = false
+@@ -257,7 +267,7 @@ struct SettingLine: View, Equatable {
+         let v = m.values[s.env] ?? s.def
+         value = v
+         options = offeredOptions(s, current: v)
+-        fixedBy = m.fixed.contains(s.env) ? (m.fromLaunch.contains(s.env) ? "Set at launch" : "Set by an env file") : nil
++        fixedBy = m.fixed.contains(s.env) ? (m.fromLaunch.contains(s.env) ? LauncherChrome.setAtLaunch : LauncherChrome.setByEnvFile) : nil
+         handheld = s.base != nil && m.handheld
+         set = { [weak m] in m?.values[s.env] = $0 }
      }
-     private var rangeValue: Binding<Double> {
-         Binding(get: { Double(m.values[s.env] ?? s.def) ?? s.max ?? 1 },
+@@ -291,12 +301,12 @@ struct SettingLine: View, Equatable {
+ 
+     var body: some View {
+         HStack(spacing: 12) {
+-            RowLabel(icon: Symbols.rows[s.env] ?? "gearshape", changed: changed, changedHelp: "Changed. Tested default: \(defaultLabel)") {
++            RowLabel(icon: Symbols.rows[s.env] ?? "gearshape", changed: changed, changedHelp: String(format: LauncherChrome.changedHelp, defaultLabel)) {
+                 HStack(spacing: 6) {
+                     Text(s.label).opacity(fixedBy == nil ? 1 : 0.5)
+                     if !s.note.isEmpty { InfoButton(title: s.label, text: s.note) }
+                     if changed, resets {
+-                        Button("Reset") { set(s.def) }
++                        Button(LauncherChrome.reset) { set(s.def) }
+                             #if os(macOS)
+                             .buttonStyle(.link)
+                             .help("Tested default: \(defaultLabel)")
+@@ -397,7 +407,7 @@ struct InfoButton: View {
+             .presentationCompactAdaptation(.popover)
+         }
+         #endif
+-        .accessibilityLabel("About \(title)")
++        .accessibilityLabel(String(format: LauncherChrome.about, title))
+     }
+ }
+ 
+@@ -775,7 +785,7 @@ struct LanPeersRow: View {
+     @State private var text = ""
+ 
+     private var locked: Bool { m.fixed.contains("DM_LAN_PEERS") }
+-    private var fixedBy: String? { locked ? (m.fromLaunch.contains("DM_LAN_PEERS") ? "Set at launch" : "Set by an env file") : nil }
++    private var fixedBy: String? { locked ? (m.fromLaunch.contains("DM_LAN_PEERS") ? LauncherChrome.setAtLaunch : LauncherChrome.setByEnvFile) : nil }
+ 
+     var body: some View {
+         VStack(alignment: .leading, spacing: 8) {
 diff --git a/dm/ios/Sources/LauncherText.swift b/dm/ios/Sources/LauncherText.swift
 new file mode 100644
-index 0000000..79df6a6
+index 00000000..79df6a6f
 --- /dev/null
 +++ b/dm/ios/Sources/LauncherText.swift
 @@ -0,0 +1,155 @@

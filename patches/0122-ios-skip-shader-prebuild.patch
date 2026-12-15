@@ -1,7 +1,7 @@
-From aa678fef5ee37b4513b6e15ec7d5d8e67fd70f4b Mon Sep 17 00:00:00 2001
+From 4ab77e645e81b0eb74acdf91450a0bda89921b08 Mon Sep 17 00:00:00 2001
 From: seedds <seedds@gmail.com>
 Date: Thu, 12 Nov 2026 15:26:00 +0000
-Subject: [PATCH] 0122: skip the iOS shader precompilation when
+Subject: [PATCH 019/121] 0122: skip the iOS shader precompilation when
  DM_SKIP_SHADER_PREBUILD=1 (V1.3.15, temporary)
 
 The iOS build precompiles every shader in the game's shader map
@@ -25,11 +25,11 @@ f25fa95; it does not touch the shader chain (dm/gfx/tools/dmsh_*).
  1 file changed, 31 insertions(+)
 
 diff --git a/scripts/build_ipa_from_nsp.py b/scripts/build_ipa_from_nsp.py
-index 2f5bbd8..70f9b58 100755
+index 4b4f82ea..c7d66920 100755
 --- a/scripts/build_ipa_from_nsp.py
 +++ b/scripts/build_ipa_from_nsp.py
-@@ -2413,6 +2413,35 @@ def ios_wants_pulling(g, gpus, prepare_xcode, env):
-     return (env.get('IOS_PULL') or ('1' if g.get('pso_mtl4', 'off') == 'on' else '0')) == '1'
+@@ -3864,6 +3864,35 @@ def ios_wants_pulling(g, gpus, prepare_xcode, env):
+     return (env.get('IOS_PULL') or '1') == '1'
  
  
 +def stub_shader_libraries(py, repo, sh, env, g, chain):
@@ -61,18 +61,18 @@ index 2f5bbd8..70f9b58 100755
 +    return sh / 'ios'
 +
 +
- def build_shaders(py, repo, sh, xlate, env, logs, g, pkg_key=None, mac=False, seen=None, pull=None):
+ def build_shaders(py, repo, sh, xlate, env, logs, g, pkg_key=None, mac=False, seen=None, pull=None, seed_dir=None, prefill_sources=None, from_seed=False):
      """The iOS shader libraries (dmsh_build.py, which also builds the Mac's into sh/cache when the build wants them), or with mac only the Mac's (a Mac-only build: no IOSOUT). Returns the folder the host takes
-     them from. Reused when the shader package (pkg_key, its content; None never reuses) and the chain's tools, translator binaries, profile and compilers are as at the last successful build:
-@@ -2432,6 +2461,8 @@ def build_shaders(py, repo, sh, xlate, env, logs, g, pkg_key=None, mac=False, se
+     them from. Reused when the shader package (pkg_key, its content; None never reuses) and the chain's tools, the translator's bytes, profile and compilers are as at the last successful build:
+@@ -3880,6 +3909,8 @@ def build_shaders(py, repo, sh, xlate, env, logs, g, pkg_key=None, mac=False, se
+     ios, log = sh / 'ios', logs / 'dmsh_build.log'
+     PROG.stage('Mac shaders' if mac else 'iOS shaders')
      chain = chain_of(repo)
-     out = sh / 'partial' if seen else sh / 'cache' if mac else ios
-     libs, kf, kmac = out / f'b-{chain}', ios / f'b-{chain}.key', out / 'key' if seen else sh / f'mac-b-{chain}.key'
 +    if env.get('DM_SKIP_SHADER_PREBUILD') == '1' and not mac and not seen:   # 0122 (0100 mechanism): skip the shader precompilation for a fast, small test build; unset to restore the full build
 +        return stub_shader_libraries(py, repo, sh, env, g, chain)
-     pso_pairs = g.table('pso_pairs.tsv')
-     if not pso_pairs.is_file(): pso_pairs = sh / 'pso_pairs.tsv'   # the split's copy is a shader input too (vs_pad)
-     if pkg_key:
+     cache = sh / 'cache'
+     misplaced = sh / 'partial-cache.db'
+     if cache.is_file():
 -- 
 2.43.0
 

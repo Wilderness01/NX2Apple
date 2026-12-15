@@ -1,8 +1,8 @@
-From 0a51acc783fdacecd8f03a4338c81a55924e9439 Mon Sep 17 00:00:00 2001
+From 47621a41ebc348c9e56cda781dcbbb4e0fafbc07 Mon Sep 17 00:00:00 2001
 From: seedds <seedds@gmail.com>
 Date: Thu, 12 Nov 2026 11:49:28 +0000
-Subject: [PATCH] HUD: the launcher HUD editor -- move, resize, hide the four
- widgets, manual wins over the auto edge (0119)
+Subject: [PATCH 016/121] HUD: the launcher HUD editor -- move, resize, hide
+ the four widgets, manual wins over the auto edge (0119)
 
 ---
  dm/games/0100000000010000/hud_edge.c | 248 +++++++++++++++----
@@ -12,14 +12,14 @@ Subject: [PATCH] HUD: the launcher HUD editor -- move, resize, hide the four
  dm/host/hud_manual.h                 |  18 ++
  dm/host/uw.c                         |   2 +
  dm/ios/Sources/HudEditor.swift       | 348 +++++++++++++++++++++++++++
- dm/ios/Sources/Launcher.swift        |  15 +-
- 8 files changed, 764 insertions(+), 86 deletions(-)
+ dm/ios/Sources/Launcher.swift        |  20 +-
+ 8 files changed, 769 insertions(+), 86 deletions(-)
  create mode 100644 dm/host/hud_manual.c
  create mode 100644 dm/host/hud_manual.h
  create mode 100644 dm/ios/Sources/HudEditor.swift
 
 diff --git a/dm/games/0100000000010000/hud_edge.c b/dm/games/0100000000010000/hud_edge.c
-index e1a0e5b..af3ac8f 100644
+index e1a0e5bc..af3ac8f0 100644
 --- a/dm/games/0100000000010000/hud_edge.c
 +++ b/dm/games/0100000000010000/hud_edge.c
 @@ -1,25 +1,48 @@
@@ -378,7 +378,7 @@ index e1a0e5b..af3ac8f 100644
      // Write the modified matrix back to the pane. Its children are
      // calculated after this hook, so they inherit the moved parent -- but
 diff --git a/dm/games/0100000000010000/patches.py b/dm/games/0100000000010000/patches.py
-index e8b6432..5121748 100644
+index e8b64329..51217481 100644
 --- a/dm/games/0100000000010000/patches.py
 +++ b/dm/games/0100000000010000/patches.py
 @@ -17,44 +17,74 @@ BUILD_141 = 'b424be150a8e7d78701cbe7a439d9ebf'   # main 1.4.1 (game.tsv v393216)
@@ -533,21 +533,21 @@ index e8b6432..5121748 100644
       'blocked': 'the stubs have no function-matched form yet'},
  ]
 diff --git a/dm/host/Makefile b/dm/host/Makefile
-index 928ad55..cd4c27b 100644
+index 1ed3d8a1..c08686c7 100644
 --- a/dm/host/Makefile
 +++ b/dm/host/Makefile
-@@ -20,7 +20,7 @@ GAME_H = gen/$(GAME)/game_profile.h
- include ../mac/min_os.mk
- CFLAGS=-O1 -g -Wall -Wno-unused-function -mmacosx-version-min=$(MACOS_MIN)
+@@ -26,7 +26,7 @@ MAKEFLAGS += -j$(shell getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)
+ endif
  # Service-layer takeover hle_*.c files are included by wildcard: adding a file does not touch this line (avoids merge conflicts)
--SRC=main.c loader.c uw.c hle.c crash.c probe.c thread.c save_sync.c memstat.m haptics_apple.m $(sort $(wildcard hle_*.c)) front_mac.m controllers_mac.m web_apple.m entry.S
-+SRC=main.c loader.c uw.c hud_manual.c hle.c crash.c probe.c thread.c save_sync.c memstat.m haptics_apple.m $(sort $(wildcard hle_*.c)) front_mac.m controllers_mac.m web_apple.m entry.S
+ # lan_discovery.m (Foundation, Network, dns_sd) is the discoverer. It is part of every host build.
+-SRC=main.c loader.c uw.c hle.c crash.c probe.c thread.c save_sync.c save_sync_apple.m session_events.c memstat.m haptics_apple.m audio_input.c audio_input_mac.m audio_input_dualsense_mac.m dualsense_mic_mac.c pad_switch2_apple.m lan_discovery.m hle_ssl_apple.m $(sort $(wildcard hle_*.c)) front_mac.m controllers_mac.m web_apple.m entry.S arm32_entry.S
++SRC=main.c loader.c uw.c hud_manual.c hle.c crash.c probe.c thread.c save_sync.c save_sync_apple.m session_events.c memstat.m haptics_apple.m audio_input.c audio_input_mac.m audio_input_dualsense_mac.m dualsense_mic_mac.c pad_switch2_apple.m lan_discovery.m hle_ssl_apple.m $(sort $(wildcard hle_*.c)) front_mac.m controllers_mac.m web_apple.m entry.S arm32_entry.S
  # NVN null device + nn::vi + the Vulkan layer (dm/gfx/)
- # Sources under dm/gfx, dm/gfx/nvn, dm/gfx/tex, dm/gfx/vk and dm/gfx/gl are included by wildcard (tests/ and metal/ do not go into the host): adding a file does not touch this line
- GFX=$(sort $(wildcard ../gfx/*.c ../gfx/nvn/*.c ../gfx/nvn/*.m ../gfx/nvn/*.S ../gfx/tex/*.c ../gfx/tex/*.m ../gfx/vk/*.m ../gfx/gl/*.m))
+ # Sources under dm/gfx, dm/gfx/nvn, dm/gfx/tex, dm/gfx/vk and dm/gfx/gl are included by wildcard (tests/ does not go into the host): adding a file does not touch this line
+ GFX=$(sort $(wildcard ../gfx/*.c ../gfx/nvn/*.c ../gfx/nvn/*.m ../gfx/nvn/*.S ../gfx/tex/*.c ../gfx/tex/*.m ../gfx/vk/*.m ../gfx/vk/*.cpp ../gfx/gl/*.m))
 diff --git a/dm/host/hud_manual.c b/dm/host/hud_manual.c
 new file mode 100644
-index 0000000..fc5fec8
+index 00000000..fc5fec87
 --- /dev/null
 +++ b/dm/host/hud_manual.c
 @@ -0,0 +1,104 @@
@@ -657,7 +657,7 @@ index 0000000..fc5fec8
 +}
 diff --git a/dm/host/hud_manual.h b/dm/host/hud_manual.h
 new file mode 100644
-index 0000000..7622b40
+index 00000000..7622b407
 --- /dev/null
 +++ b/dm/host/hud_manual.h
 @@ -0,0 +1,18 @@
@@ -680,7 +680,7 @@ index 0000000..7622b40
 +
 +#endif
 diff --git a/dm/host/uw.c b/dm/host/uw.c
-index 13b273d..13cc37d 100644
+index 13b273d3..13cc37dd 100644
 --- a/dm/host/uw.c
 +++ b/dm/host/uw.c
 @@ -2,6 +2,7 @@
@@ -701,7 +701,7 @@ index 13b273d..13cc37d 100644
  float uw_effective_aspect(float in) {
 diff --git a/dm/ios/Sources/HudEditor.swift b/dm/ios/Sources/HudEditor.swift
 new file mode 100644
-index 0000000..5c6a974
+index 00000000..5c6a974f
 --- /dev/null
 +++ b/dm/ios/Sources/HudEditor.swift
 @@ -0,0 +1,348 @@
@@ -1054,10 +1054,10 @@ index 0000000..5c6a974
 +    }
 +}
 diff --git a/dm/ios/Sources/Launcher.swift b/dm/ios/Sources/Launcher.swift
-index 011a893..61f1639 100644
+index 84c716eb..64e07e08 100644
 --- a/dm/ios/Sources/Launcher.swift
 +++ b/dm/ios/Sources/Launcher.swift
-@@ -153,6 +153,8 @@ private struct DocumentPicker: UIViewControllerRepresentable {
+@@ -97,6 +97,8 @@ private struct IOSCloudSavesRow: View {
  
  private struct LauncherView: View {
      @ObservedObject var m: LauncherModel
@@ -1065,39 +1065,43 @@ index 011a893..61f1639 100644
 +    @State private var showingHud = false
      let play: () -> Void
      @State private var memory = os_proc_available_memory()
- 
-@@ -188,6 +190,13 @@ private struct LauncherView: View {
-                     } footer: {
-                         Text("Brings back all settings this game was tested with.")
+     @State private var inAdvanced = false
+@@ -278,6 +280,18 @@ private struct LauncherView: View {
+                         if PrewarmUpload.available { PrewarmUploadRow() }
                      }
-+                    Section("HUD") {
-+                        Button("HUD 设置") { showingHud = true }
-+                            // The sheet sits on the button, not on the Section: SwiftUI hands a Section's modifiers to every row, so one tap presented a picker per row and they invalidated each other (LNPANDY/NX2Apple#315).
+                 }
++                Box {
++                    HStack(spacing: 12) {
++                        RowLabel(icon: "rectangle.dashed", changed: hud.anyManual, changedHelp: "Manual HUD settings") {
++                            Text("HUD 设置")
++                            Text(hud.anyManual ? "已有手动 HUD 设置，优先于自动贴边。" : "预览游戏画面里的金币、月亮、生命和指南针：拖动改位置，调大小，隐藏后游戏里也不显示。默认自动贴边。")
++                                .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
++                        }
++                        Spacer(minLength: 8)
++                        Button("打开") { showingHud = true }
 +                            .sheet(isPresented: $showingHud) { HudEditorView(settings: hud) }
-+                    } footer: {
-+                        Text(hud.anyManual ? "已有手动 HUD 设置，优先于自动贴边。" : "预览游戏画面里的金币、月亮、生命和指南针：拖动改位置，调大小，隐藏后游戏里也不显示。默认自动贴边。")
 +                    }
-                     GameDataSection()
-                     CloudSavesSection()
-                     Section {
-@@ -234,13 +243,15 @@ public func dmShowLauncher(_ viewController: UnsafeMutableRawPointer, _ done: @c
++                }
+                 Box(inset: false) {
+                     AdvancedNavRow(changed: advancedChangedCount, open: openAdvanced)
+                 }
+@@ -395,12 +409,14 @@ public func dmShowLauncher(_ viewController: UnsafeMutableRawPointer, _ done: @c
      guard let file = try? JSONDecoder().decode(SettingsFile.self, from: data), !file.settings.isEmpty else { fputs("[RED] launcher: dm/launcher.json cannot be read; starting the game\n", stderr); return false }
      let model = LauncherModel(file.settings)
      gameMenuModel = model   // the in-game menu shows and saves the same choices (GameMenu.swift)
--    if ProcessInfo.processInfo.environment["DM_LAUNCHER"] == "0" { fputs("launcher: off (DM_LAUNCHER=0)\n", stderr); model.applySaved(); return false }
+-    if ProcessInfo.processInfo.environment["DM_LAUNCHER"] == "0" { fputs("launcher: off (DM_LAUNCHER=0)\n", stderr); model.apply(persist: false); return false }
 +    let hud = HudSettings()   // the HUD editor's settings (HudEditor.swift); its applyToEnvironment() goes in both start paths below
-+    if ProcessInfo.processInfo.environment["DM_LAUNCHER"] == "0" { fputs("launcher: off (DM_LAUNCHER=0)\n", stderr); model.applySaved(); hud.applyToEnvironment(); return false }
++    if ProcessInfo.processInfo.environment["DM_LAUNCHER"] == "0" { fputs("launcher: off (DM_LAUNCHER=0)\n", stderr); model.apply(persist: false); hud.applyToEnvironment(); return false }
      let parent = Unmanaged<UIViewController>.fromOpaque(viewController).takeUnretainedValue()
      var host: UIViewController?
 -    let view = LauncherView(m: model) {
 +    let view = LauncherView(m: model, hud: hud) {
          guard let h = host else { return }
-         host = nil
          model.apply()
 +        hud.applyToEnvironment()
+         LanPlay.finish()
+         host = nil
          h.dismiss(animated: false) { done() }
-     }
-     let h = DmHostingController(rootView: view)
 -- 
 2.43.0
 
