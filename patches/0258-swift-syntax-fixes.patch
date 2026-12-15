@@ -1,0 +1,49 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: seedds <seedds@gmail.com>
+Date: Tue, 15 Dec 2026 18:55:11 +0800
+Subject: [PATCH] 0258: fix GameMenu brace and unicode escapes
+
+---
+ dm/ios/Sources/GameMenu.swift    | 1 +
+ dm/ios/Sources/Launcher.swift    | 2 +-
+ dm/ios/Sources/LauncherRow.swift | 2 +-
+ 3 files changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/dm/ios/Sources/GameMenu.swift b/dm/ios/Sources/GameMenu.swift
+index 2b7f52f59..5332e530c 100644
+--- a/dm/ios/Sources/GameMenu.swift
++++ b/dm/ios/Sources/GameMenu.swift
+@@ -221,6 +221,7 @@ private func gameMenuRowIcon(_ env: String) -> UIImage? {
+     case "DM_LANG": return UIImage(systemName: "globe")   // Game language
+     default: return nil
+     }
++}
+ 
+ private func touchControlsMenu() -> UIMenu {
+     let curScale = dm_pad_scale()
+diff --git a/dm/ios/Sources/Launcher.swift b/dm/ios/Sources/Launcher.swift
+index ddb604471..5c160ece6 100644
+--- a/dm/ios/Sources/Launcher.swift
++++ b/dm/ios/Sources/Launcher.swift
+@@ -1674,7 +1674,7 @@ private struct LauncherView: View {
+         if checking {
+             VStack(spacing: 6) {
+                 HStack(spacing: 6) { ProgressView(); Text("\u{6b63}\u{5728}\u{68c0}\u{67e5}\u{4e91}\u{5b58}\u{6863}\u{2026}").font(.callout).foregroundStyle(.white.opacity(0.8)) }
+-                Button("\u{4e0d}\u{7b49}\u{4e86}\uff0c}\u{76f4}\u{63a5}\u{5f00}\u{59cb}") { check += 1; go("offline") }.font(.callout)
++                Button("\u{4e0d}\u{7b49}\u{4e86}\u{ff0c}}\u{76f4}\u{63a5}\u{5f00}\u{59cb}") { check += 1; go("offline") }.font(.callout)
+             }
+         }
+     }
+diff --git a/dm/ios/Sources/LauncherRow.swift b/dm/ios/Sources/LauncherRow.swift
+index 8edb1415c..21c437e7f 100644
+--- a/dm/ios/Sources/LauncherRow.swift
++++ b/dm/ios/Sources/LauncherRow.swift
+@@ -283,7 +283,7 @@ struct SettingLine: View, Equatable {
+         if !s.note.isEmpty { return s.note }
+         #if os(iOS)
+         switch s.env {
+-        case "DM_OPMODE": return "\u{5e95}\u{5ea7}\u{5206}\u{8fa8}\u{7387}\u{66f4}\u{9ad8}\uff0c}\u{624b}\u{6301}\u{5206}\u{8fa8}\u{7387}\u{66f4}\u{4f4e}\u{3002}"
++        case "DM_OPMODE": return "\u{5e95}\u{5ea7}\u{5206}\u{8fa8}\u{7387}\u{66f4}\u{9ad8}\u{ff0c}}\u{624b}\u{6301}\u{5206}\u{8fa8}\u{7387}\u{66f4}\u{4f4e}\u{3002}"
+         case "DM_LANG": return "\u{6e38}\u{620f}\u{663e}\u{793a}\u{7684}\u{8bed}\u{8a00}\u{3002}"
+         case "DM_SHOW_FPS": return "\u{5728}\u{5c4f}\u{5e55}\u{4e0a}\u{663e}\u{793a}\u{5f53}\u{524d}\u{5e27}\u{7387}\u{3002}"
+         default: return ""
