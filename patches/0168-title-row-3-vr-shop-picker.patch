@@ -1,8 +1,8 @@
-From e618185819f489f430a2dd6aab3da05ed5448f14 Mon Sep 17 00:00:00 2001
+From 9edb92c529c94a300c408459a687064a4a63f811 Mon Sep 17 00:00:00 2001
 From: seedds <seedds@gmail.com>
 Date: Tue, 17 Nov 2026 11:14:13 +0000
-Subject: [PATCH] 0168: title row 3 back to VR, shop picker replaces the UIKit
- picker, guide tap fix
+Subject: [PATCH 061/121] 0168: title row 3 back to VR, shop picker replaces
+ the UIKit picker, guide tap fix
 
 Revert the 0157 title-menu repurpose: the 0x497314 CUTS NOP, the
 0x4972f4 row-3 text cut and the 0x1d7290 confirm-switch intercept are
@@ -46,10 +46,10 @@ note's Open section).
  create mode 100644 dm/ios/Sources/CharSelectPersist.m
 
 diff --git a/dm/games/0100000000010000/README.md b/dm/games/0100000000010000/README.md
-index 582fde5..8a9e587 100644
+index 103738f4..23d7f18c 100644
 --- a/dm/games/0100000000010000/README.md
 +++ b/dm/games/0100000000010000/README.md
-@@ -87,6 +87,7 @@ General host and tool changes first needed here; each applies to every game:
+@@ -95,6 +95,7 @@ General host and tool changes first needed here; each applies to every game:
  
  ## Open
  
@@ -59,7 +59,7 @@ index 582fde5..8a9e587 100644
  - development.md calls SDK 7.3.2 "the oldest so far"; Mario Kart 8 Deluxe (SDK 4.4.0) is older now.
 diff --git a/dm/games/0100000000010000/char_select.c b/dm/games/0100000000010000/char_select.c
 deleted file mode 100644
-index a0778c5..0000000
+index a0778c52..00000000
 --- a/dm/games/0100000000010000/char_select.c
 +++ /dev/null
 @@ -1,83 +0,0 @@
@@ -147,7 +147,7 @@ index a0778c5..0000000
 -    return ret;
 -}
 diff --git a/dm/games/0100000000010000/patches.py b/dm/games/0100000000010000/patches.py
-index 5a9d213..ce282f8 100644
+index 5a9d213a..ce282f82 100644
 --- a/dm/games/0100000000010000/patches.py
 +++ b/dm/games/0100000000010000/patches.py
 @@ -7,14 +7,13 @@ from nso_asm import ADDI, ADRP, B, CBNZ, LDP_POST, STP_PRE
@@ -296,7 +296,7 @@ index 5a9d213..ce282f8 100644
       'why': "Pane::Calculate and the pane layout are this build's nn::ui2d code, found by the HUDLOG diagnostic run (log-17) and confirmed by disassembly of DmIOS. The manual settings come from the HUD editor through the same environment-variable channel the launcher already uses for its other settings (DM_SCREEN_ASPECT), so the game reads nothing new: the host copies them to state page +0x200 once per present. The .bflyt ground truth (REPORT-HUD-REDO.md B, all 215 layouts parsed) is why the matcher is layout-aware: the coins and regional-coins content panes share names across two layouts, the capture texture mechanism means only the All container may move, and 'Counter'/'PicStrap' name matches hit the moon tower and the BootLoading strip. The old name matcher moved content panes and emptied the capture texture (log-50/51: coins and regional coins vanished after a manual value, and restoring the default never repainted the texture). The runtime keeps no user-adjustable state in the game beyond the orig/mod table, and its only tree walks are the bounded child-name checks and the bounded flag-only mark-dirty, so the 0113 crash class (a name/match walk reading a pane through a bad pointer) is structurally absent",
       'blocked': 'the stubs have no function-matched form yet'},
 diff --git a/dm/host/hud_manual.c b/dm/host/hud_manual.c
-index 659d844..920201f 100644
+index 659d8448..920201f2 100644
 --- a/dm/host/hud_manual.c
 +++ b/dm/host/hud_manual.c
 @@ -248,47 +248,9 @@ static void dm_hud_probe_tick(void) {
@@ -349,7 +349,7 @@ index 659d844..920201f 100644
      uint32_t manual = 0, hidden = 0;
 diff --git a/dm/ios/Sources/CharSelectEditor.h b/dm/ios/Sources/CharSelectEditor.h
 deleted file mode 100644
-index e9c8e3e..0000000
+index e9c8e3e2..00000000
 --- a/dm/ios/Sources/CharSelectEditor.h
 +++ /dev/null
 @@ -1,42 +0,0 @@
@@ -397,7 +397,7 @@ index e9c8e3e..0000000
 -@end
 diff --git a/dm/ios/Sources/CharSelectEditor.m b/dm/ios/Sources/CharSelectEditor.m
 deleted file mode 100644
-index aee5f9c..0000000
+index aee5f9c5..00000000
 --- a/dm/ios/Sources/CharSelectEditor.m
 +++ /dev/null
 @@ -1,927 +0,0 @@
@@ -1330,7 +1330,7 @@ index aee5f9c..0000000
 -}
 diff --git a/dm/ios/Sources/CharSelectPersist.m b/dm/ios/Sources/CharSelectPersist.m
 new file mode 100644
-index 0000000..4469884
+index 00000000..44698841
 --- /dev/null
 +++ b/dm/ios/Sources/CharSelectPersist.m
 @@ -0,0 +1,38 @@
@@ -1373,10 +1373,10 @@ index 0000000..4469884
 +    charSelectApplyLive(ch, cap, clothes);
 +}
 diff --git a/dm/ios/Sources/DmGameMenu.h b/dm/ios/Sources/DmGameMenu.h
-index 238ddae..892f0ed 100644
+index efc72f14..88f40763 100644
 --- a/dm/ios/Sources/DmGameMenu.h
 +++ b/dm/ios/Sources/DmGameMenu.h
-@@ -13,7 +13,7 @@ void dm_pad_layout_set(int layout);   // releases every touch first, and is save
+@@ -27,7 +27,7 @@ void dm_gamepad_open_pad_settings(void);
  void dm_gamepad_open_pad_settings(void);   // DmGamepad.m: the in-game menu's "按键设置" (button settings) opens the button editor
  void dm_hud_pad_open_editor(void);   // HudPadEditor.m: the in-game menu's "HUD 设置" opens the pad-style HUD editor
  void dm_hud_pad_apply_saved(void);   // HudPadEditor.m: the saved DmHudPad.* settings go into the DM_HUD_* environment before the game starts
@@ -1384,33 +1384,33 @@ index 238ddae..892f0ed 100644
 +void dm_char_select_apply_saved(void);   // CharSelectPersist.m (0168): the saved DmCharSelect.* settings go into the DM_CHAR_* environment before the game starts
  void dm_gamepad_touch_feedback(bool on);   // DM_TOUCH_HAPTICS
  bool dm_setting_live(const char *env, const char *value);
- void *dm_quit_menu(void);   // front_ios.m: the menu's last item, Quit <game>, which opens the quit prompt (a retained UIMenu, shown inline)   // front_ios.m: value NULL asks whether the running game takes env at once; otherwise applies it
+ bool dm_tv_connected(void);   // front_ios.m: true while an external display presents the game window
 diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
-index 1ac3ebb..14a7508 100644
+index 20ed91b4..5815324f 100644
 --- a/dm/ios/Sources/DmGamepad.m
 +++ b/dm/ios/Sources/DmGamepad.m
-@@ -589,7 +589,7 @@ int front_web_touch(void);
-     if (_padOff || (_layout.separated && !CGRectContainsPoint(_layout.controls, p))) return NO;
-     if (_tap) return NO;
+@@ -1235,7 +1235,7 @@ int front_web_touch(void);
+     if (lkey >= 0 && lockedKey(lkey) != B_ZR && lockedKey(lkey) != B_R) return YES;   // ZR / R hidden and disabled
      if ([self extraButtonAt:p]) return YES;   // jump and photo
+     if ([self faceDistanceAt:p] <= 1) return YES;
 -    if (!_stick[0] && p.x < CGRectGetMidX(_layout.controls)) return YES;   // the left half is the floating stick's area
-+    if (!front_web_touch() && !_stick[0] && p.x < CGRectGetMidX(_layout.controls)) return YES;   // the left half is the floating stick's area -- except while a web page is shown, so its menu items stay tappable (0168)
-     if (dm_pad_hit(self.geo, _full, _layout.separated, _tap, !_stick[0], p).kind != DM_PAD_HIT_NONE) return YES;   // the geometry touchesBegan hits with (DmPadGeometry.h)
-     return _full && !_stick[1] && [self inRightArea:p];
++    if (!front_web_touch() && !_stick[0] && p.x < CGRectGetMidX(_layout.controls)) return YES;   // the left half is the floating stick's area
+     return self.rightStickOn && !_stick[1] && [self inRightArea:p];
  }
+ - (UIView *)hitTest:(CGPoint)p withEvent:(UIEvent *)e {
 diff --git a/dm/ios/project-framework.yml b/dm/ios/project-framework.yml
-index d413ae7..b7bd19e 100644
+index f8a193b6..7898ca27 100644
 --- a/dm/ios/project-framework.yml
 +++ b/dm/ios/project-framework.yml
-@@ -163,8 +163,6 @@ targets:
+@@ -178,8 +178,6 @@ targets:
          buildPhase: resources
        - path: Sources/PadIcons
          buildPhase: resources
 -      - path: Sources/CharPreviews
 -        buildPhase: resources
+     dependencies:
+       - sdk: Photos.framework
      info:
-       path: Gen/framework/ShellGame-Info.plist
-       properties:
 -- 
 2.43.0
 

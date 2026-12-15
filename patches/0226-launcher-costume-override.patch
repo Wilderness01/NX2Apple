@@ -1,34 +1,33 @@
-From 5660fd74b55971f0f387f04b9057da6f6ec65eb7 Mon Sep 17 00:00:00 2001
+From 7ea44125fdfcdd7f14b454ce918bc1a34206867a Mon Sep 17 00:00:00 2001
 From: seedds <seedds@gmail.com>
 Date: Fri, 20 Nov 2026 10:13:37 +0000
-Subject: [PATCH] 0226: launcher costume override (host per-frame write) +
- Luigi full set + cover-flow picker + hero live preview
+Subject: [PATCH 100/121] 0226: launcher costume override (host per-frame
+ write) + Luigi full set + cover-flow picker + hero live preview
 
 ---
- dm/host/dm.h                  |   2 +
- dm/host/hle_cheats.c          | 565 ++++++++++++++++++++++++++++++++++
- dm/host/hle_fs.c              |  58 +++-
- dm/ios/Sources/Launcher.swift | 152 ++++++---
- 4 files changed, 727 insertions(+), 50 deletions(-)
+ dm/host/dm.h         |   2 +
+ dm/host/hle_cheats.c | 566 +++++++++++++++++++++++++++++++++++++++++++
+ dm/host/hle_fs.c     |  59 ++++-
+ 3 files changed, 626 insertions(+), 1 deletion(-)
 
 diff --git a/dm/host/dm.h b/dm/host/dm.h
-index 985a305..42a4bb2 100644
+index ef8ee799..285e0966 100644
 --- a/dm/host/dm.h
 +++ b/dm/host/dm.h
-@@ -155,6 +155,8 @@ void dm_guest_write_prepare(void *addr, size_t len);
- void dm_guest_heap_range(uint64_t *base, size_t *open_len);   // hle_svc.c: the guest heap's base and opened length (guest addresses), 0 / 0 when none
- int dm_guest_heap_read(uint64_t addr, void *out, size_t len);    // hle_svc.c: hole-free guest heap read for the cheat VM (under the memory lock); 0 = ok, 1 = a byte outside the opened span
- int dm_guest_heap_write(uint64_t addr, const void *src, size_t len);   // hle_svc.c: hole-free guest heap write (the dirty tracking sees it first)
+@@ -319,6 +319,8 @@ int dm_guest_heap_write(uint64_t addr, const void *src, size_t len);   // hle_sv
+ int dm_amiibo_scan(const char *path);            // 1 when loaded onto the reader, 0 when the file is not a raw amiibo dump, -1 when another amiibo is currently active
+ void dm_amiibo_remove(void);                     // Take the amiibo off the reader (signals deactivate if found/mounted)
+ int dm_amiibo_name(char *out, size_t cap);       // Copy the scanned amiibo's display name into out; 1 when one is on the reader, 0 when none
 +int dm_fs_host_path(const char *guest, char *out, size_t n);   // hle_fs.c: host path for a guest path through the game's own resolver (the transactional work directory for a save mount)
 +int dm_fs_save_file1_read_seen(void);   // hle_fs.c: the game opened save:/File1.bin for reading (0226 costume-locate trigger)
  // Cheats (hle_cheats.c): Atmosphère-format cheat code files applied to the running game (docs/development.md "Cheats")
  void dm_cheats_init(void);            // Called once in host_preload after loading the modules (main.c): reads DM_CHEATS and friends, loads the build's file
- void dm_cheats_present(void);         // Per presented frame (hle_nvn.c presents): applies the enabled cheats once
+ void dm_cheats_present(void);         // Per presented frame (called from hle_os.c dm_guest_frame_tick): applies the enabled cheats once
 diff --git a/dm/host/hle_cheats.c b/dm/host/hle_cheats.c
-index b728052..54be0ac 100644
+index ea1d3451..78c83a1e 100644
 --- a/dm/host/hle_cheats.c
 +++ b/dm/host/hle_cheats.c
-@@ -1044,11 +1044,576 @@ static void cheats_pass(void) {
+@@ -1539,11 +1539,577 @@ static void cheats_pass(void) {
      pthread_mutex_unlock(&g_lock);
  }
  
@@ -596,7 +595,8 @@ index b728052..54be0ac 100644
 +    costume_override_write(obj);
 +}
 +
- // Per presented frame (hle_nvn.c dump_frame): apply the cheats and note the present, so the idle thread stands down
++// Per presented frame (hle_nvn.c dump_frame): apply the cheats and note the present, so the idle thread stands down
+ // Per presented frame (hle_os.c dm_guest_frame_tick): apply the cheats and note the present, so the idle thread stands down
  // (brief: once per presented frame; the idle thread only when it is not presenting)
  void dm_cheats_present(void) {
      atomic_store(&g_present_ns, now_ns());
@@ -606,13 +606,14 @@ index b728052..54be0ac 100644
  
  // The fixed ~60 Hz passes when the game is not presenting (window minimized, graphics suspended or before the first
 diff --git a/dm/host/hle_fs.c b/dm/host/hle_fs.c
-index 557b20c..132ab92 100644
+index 7c2f4ef1..4cc8a866 100644
 --- a/dm/host/hle_fs.c
 +++ b/dm/host/hle_fs.c
-@@ -456,6 +456,17 @@ static int host_path_ex(const char *p, char *out, size_t n, int *ro, int create)
+@@ -536,6 +536,18 @@ static int host_path_ex(const char *p, char *out, size_t n, int *ro, int create)
+     }
      errno = ENOENT; return 0;
  }
- static int host_path(const char *p, char *out, size_t n, int *ro) { return host_path_ex(p, out, n, ro, 0); }
++static int host_path(const char *p, char *out, size_t n, int *ro) { return host_path_ex(p, out, n, ro, 0); }
 +// 0226: the host path for a guest path, through the same resolver the game
 +// reads through (the transactional work directory for a save mount, not the
 +// committed one). The costume locate thread (hle_cheats.c) reads
@@ -627,7 +628,7 @@ index 557b20c..132ab92 100644
  static int set_guest_name(const char *hp, const char *path) {
      char fwd[1024]; path = fwd_slashes(path, fwd, sizeof fwd);
      const char *end = path + strlen(path); while (end > path && end[-1] == '/') end--;
-@@ -1008,7 +1019,10 @@ static int dm_char_redirect(const char *p, char *out, size_t n) {
+@@ -2178,7 +2190,10 @@ static int dm_char_redirect(const char *p, char *out, size_t n) {
      // ToadCap in the overlay) ARE safe -- their FMDL is "MarioCap" with
      // the full byml set -- so the character swap (ch + "Cap") keeps
      // working.
@@ -639,7 +640,7 @@ index 557b20c..132ab92 100644
      int ncand = 0;
      if (is_family) {
          // 0216 (log-84): a part-less file with a non-body core (see
-@@ -1103,6 +1117,31 @@ static int dm_char_redirect(const char *p, char *out, size_t n) {
+@@ -2273,6 +2288,31 @@ static int dm_char_redirect(const char *p, char *out, size_t n) {
              else
                  snprintf(cand[ncand], sizeof cand[0], "%s%s%s", ch, slot + 5, part);
              ncand++;
@@ -671,10 +672,10 @@ index 557b20c..132ab92 100644
          }
          snprintf(cand[ncand], sizeof cand[0], "%s%s", ch, part); ncand++;
      } else if (core_len) {
-@@ -1169,6 +1208,23 @@ HLE_FORCE("_ZN2nn2fs8OpenFileEPNS0_10FileHandleEPKci", "fsp-srv → open(2)", Re
-     { const char *c = strchr(path, ':'); size_t ln = c ? (size_t)(c - path) : 0; uint16_t token = 0;
-       for (int i = 0; c && i < g_nmnt; i++) if (mnt_is(&g_mnt[i], path, ln) && g_mnt[i].txn_root >= 0) { token = (uint16_t)(g_mnt[i].txn_root + 1); break; }
-       atomic_store(&g_ftxn[fd], token); }
+@@ -2345,6 +2385,23 @@ HLE_FORCE("_ZN2nn2fs8OpenFileEPNS0_10FileHandleEPKci", "fsp-srv → open(2)", Re
+           int txn = g_mnt[i].txn_root; token = (uint16_t)(txn + 1); gen = atomic_load(&g_mnt[txn].work_gen); break;
+       }
+       atomic_store(&g_fgen[fd], gen); atomic_store(&g_ftxn[fd], token); }
 +    // 0226: the game opened its save file for reading on a transactional
 +    // save mount. The SaveData object is filled from it right after, so
 +    // the costume locate thread (hle_cheats.c) can start; the load fills
@@ -692,246 +693,9 @@ index 557b20c..132ab92 100644
 +            }
 +        }
 +    }
-     fslog_init();
-     if (g_fslog && fd < 4096) { pthread_mutex_lock(&g_fslog_lock); free(g_fdpath[fd]); g_fdpath[fd] = strdup(path); pthread_mutex_unlock(&g_fslog_lock); }
+     fslog_open((uint64_t)fd, path);
      if (g_flag.fs) LOG("fs open [%.2fs] %s mode=%d → fd %d", (now_ns() - g_t0_ns) / 1e9, path, mode, fd);
-diff --git a/dm/ios/Sources/Launcher.swift b/dm/ios/Sources/Launcher.swift
-index 2b0df7b..4b83124 100644
---- a/dm/ios/Sources/Launcher.swift
-+++ b/dm/ios/Sources/Launcher.swift
-@@ -377,13 +377,6 @@ private let dmWarioOutfits: [(id: String, name: String)] = [
-     ("MarioPrimitiveMan", "\u{539f}\u{59cb}\u{4eba}"),
- ]
- 
--// Luigi's clothes (0194): 3. He has no cap files at all, so his cap is always the default.
--private let dmLuigiClothes: [(id: String, name: String)] = [
--    ("MarioColorLuigi", "\u{8def}\u{6613}\u{5409}"),
--    ("MarioColorWaluigi", "\u{74e6}\u{8def}\u{6613}\u{5409}"),
--    ("MarioColorWario", "\u{74e6}\u{529b}\u{6b27}"),
--]
--
- /// One outfit in the grid (0194, 0201): `id` is the value written to DmCharSelect.cap / DmCharSelect.clothes (a Mario-prefixed ItemName, or "default" for the character's own default part); `image` is the bundled real-render filename (of_<character>_<id>.png, nil when no render exists — the card then shows the name in text); `name` is the Chinese label on the card (the game's own ItemCloth.msbt name, suffix stripped).
- private struct DeckItem: Identifiable {
-     let id: String
-@@ -397,17 +390,15 @@ private func dmOutfitImageName(character: String, id: String) -> String {
-     return "of_\(character)_" + base
- }
- 
--/// The grid's list for a character and a slot (0194, 0201). The first entry is always "default". Mario gets all 50 caps + 52 clothes; Luigi gets his 3 clothes and default-only caps; Wario gets his 8 costumes in each slot; Peach, Pauline and Toad get default only for now. The card image is the real render of_<character>_<id>.png; the default card uses of_<character>_default (only Mario's exists — the rest fall back to a text-only card).
-+/// The grid's list for a character and a slot (0194, 0201, 0226). The first entry is always "default". Mario gets all 50 caps + 52 clothes; Luigi gets Mario's full set too (0226: he is a 28-bone Mario-skeleton reskin -- Mario body geometry + Luigi head -- so the Mario renders and the Mario body reskins serve him, and the host write makes the pick stick); Wario gets his 8 costumes in each slot; Peach, Pauline and Toad get default only for now. The card image is the real render of_<character>_<id>.png; the default card uses of_<character>_default (only Mario's exists — the rest fall back to a text-only card).
- private func dmDeckItems(character: String, caps: Bool) -> [DeckItem] {
-     var items: [DeckItem] = [DeckItem(id: "default", image: "of_\(character)_default", name: "\u{9ed8}\u{8ba4}")]
-     switch character {
--    case "mario":
-+    case "mario", "luigi":
-+        // Luigi uses Mario's renders (of_luigi_* has only 3 files; of_mario_*
-+        // has all 53): the card faces are the same Mario renders for both.
-         let src = caps ? dmOutfitCaps : dmOutfitClothes
-         items += src.map { DeckItem(id: $0.id, image: dmOutfitImageName(character: "mario", id: $0.id), name: $0.name) }
--    case "luigi":
--        if !caps {
--            items += dmLuigiClothes.map { DeckItem(id: $0.id, image: dmOutfitImageName(character: "luigi", id: $0.id), name: $0.name) }
--        }
-     case "wario":
-         items += dmWarioOutfits.map { DeckItem(id: $0.id, image: dmOutfitImageName(character: "wario", id: $0.id), name: $0.name) }
-     default:
-@@ -441,11 +432,21 @@ private struct FoilBackground: View {
-     }
- }
- 
--/// The outfit grid (0201, flat — replaces the 0194 stacked deck): a scrollable grid of cards, one per outfit the character can wear, laid out like the user's flat-grid mockup — title "<character>的服装", subtitle "只显示<character>能穿的衣服", four columns, foil background on every card, a real 3D render above the Chinese name, gold border on the worn one. No stacking: the deck's swipe-to-cycle hid the outfits, and its tap-to-select never fired — DragGesture's default minimumDistance is 10pt, so a stationary tap never activated the gesture and selectFront() never ran, which is why the user could never change clothes and it always stayed default. A plain Button tap selects now, and the worn card is visible in the grid at all times.
-+/// The outfit picker (0201 flat grid, 0226 cover-flow): a horizontal scroll
-+/// of cards in the MNG Launcher style -- the center card is large and
-+/// front-facing, the side cards rotate in 3D with perspective and carry a
-+/// reflection below the render, and a tap wears the outfit and scrolls it to
-+/// the center. Title "<character>的服装", subtitle "只显示<character>能穿的衣服",
-+/// with a cap/clothes switch. No rotation/turntable (cancelled 2026-11-20):
-+/// the cards tilt with scroll position only, they never spin. The hero
-+/// preview lives in CharacterPickerView: every tap, tab switch and character
-+/// change reports the current item through onSelect, so the hero shows the
-+/// last-tapped outfit's render.
- private struct OutfitGridView: View {
-     let characterId: String
-     let characterName: String
-     let scale: CGFloat
-+    let onSelect: (DeckItem) -> Void
-     @State private var capsMode: Bool = true
-     @State private var cap: String = UserDefaults.standard.string(forKey: "DmCharSelect.cap") ?? "default"
-     @State private var clothes: String = UserDefaults.standard.string(forKey: "DmCharSelect.clothes") ?? "default"
-@@ -455,6 +456,9 @@ private struct OutfitGridView: View {
-     private var effectiveSelectedId: String {
-         items.contains { $0.id == selectedId } ? selectedId : "default"
-     }
-+    private var effectiveItem: DeckItem {
-+        items.first(where: { $0.id == effectiveSelectedId }) ?? items[0]
-+    }
- 
-     private func select(_ item: DeckItem) {
-         if capsMode {
-@@ -464,6 +468,7 @@ private struct OutfitGridView: View {
-             clothes = item.id
-             UserDefaults.standard.set(item.id, forKey: "DmCharSelect.clothes")
-         }
-+        onSelect(item)
-     }
- 
-     var body: some View {
-@@ -486,55 +491,93 @@ private struct OutfitGridView: View {
-                 .pickerStyle(.segmented)
-                 .frame(width: 130 * scale)
-             }
--            // Grid: four columns, scrollable; a tap on a card wears it.
--            ScrollView {
--                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8 * scale), count: 4), spacing: 8 * scale) {
--                    ForEach(items) { item in
--                        gridCard(item)
-+            // Cover-flow: horizontal scroll; the center card is large and
-+            // front-facing, the side cards tilt in 3D. A tap wears the
-+            // outfit and scrolls it to the center. The leading/trailing
-+            // padding is half the visible width minus half a card, so the
-+            // first and last cards can be scrolled to the center too.
-+            GeometryReader { outer in
-+                ScrollViewReader { proxy in
-+                    ScrollView(.horizontal, showsIndicators: false) {
-+                        HStack(spacing: 10 * scale) {
-+                            ForEach(items) { item in
-+                                coverCard(item, proxy: proxy, centerX: outer.size.width / 2)
-+                                    .id(item.id)
-+                            }
-+                        }
-+                        .padding(.horizontal, max(0, outer.size.width / 2 - 65 * scale))
-                     }
-+                    .coordinateSpace(name: "coverflow")
-+                    .onAppear { proxy.scrollTo(effectiveSelectedId, anchor: .center) }
-                 }
-             }
-+            .frame(height: 178 * scale)
-         }
-+        .onChange(of: capsMode) { _, _ in onSelect(effectiveItem) }
-+        .onChange(of: characterId) { _, _ in onSelect(effectiveItem) }
-+        .onAppear { onSelect(effectiveItem) }
-     }
- 
--    private func gridCard(_ item: DeckItem) -> some View {
-+    private func coverCard(_ item: DeckItem, proxy: ScrollViewProxy, centerX: CGFloat) -> some View {
-         let selected = item.id == effectiveSelectedId
--        return Button { select(item) } label: {
--            ZStack {
--                RoundedRectangle(cornerRadius: 14 * scale)
--                    .fill(Color(red: 0.15, green: 0.19, blue: 0.26))
--                FoilBackground(animated: false)
--                VStack(spacing: 4 * scale) {
--                    if let img = item.image.flatMap(dmOutfitImage) {
--                        Image(uiImage: img)
--                            .resizable()
--                            .scaledToFit()
--                            .frame(maxHeight: 78 * scale)
-+        return GeometryReader { geo in
-+            // Distance from the scroll view's center, -1 (left edge) to +1
-+            // (right edge): the tilt and the shrink both follow it. A card
-+            // to the right faces left (toward the center) and vice versa.
-+            let delta = (geo.frame(in: .named("coverflow")).midX - centerX) / max(centerX, 1)
-+            let angle = max(-35, min(35, delta * 35))
-+            let shrink = 1 - min(abs(delta) * 0.22, 0.22)
-+            Button {
-+                select(item)
-+                withAnimation { proxy.scrollTo(item.id, anchor: .center) }
-+            } label: {
-+                ZStack {
-+                    RoundedRectangle(cornerRadius: 14 * scale)
-+                        .fill(Color(red: 0.15, green: 0.19, blue: 0.26))
-+                    FoilBackground(animated: false)
-+                    VStack(spacing: 2 * scale) {
-+                        if let img = item.image.flatMap(dmOutfitImage) {
-+                            Image(uiImage: img)
-+                                .resizable()
-+                                .scaledToFit()
-+                                .frame(maxHeight: 92 * scale)
-+                            // Reflection: the render flipped vertically, fading out.
-+                            Image(uiImage: img)
-+                                .resizable()
-+                                .scaledToFit()
-+                                .frame(maxHeight: 26 * scale)
-+                                .scaleEffect(x: 1, y: -1)
-+                                .mask(LinearGradient(colors: [.white.opacity(0.35), .clear], startPoint: .top, endPoint: .bottom))
-+                        }
-+                        Text(item.name)
-+                            .font(.system(size: 14 * scale, weight: .semibold))
-+                            .foregroundStyle(.white)
-+                            .lineLimit(1)
-+                            .minimumScaleFactor(0.7)
-                     }
--                    Text(item.name)
--                        .font(.system(size: 14 * scale, weight: .semibold))
--                        .foregroundStyle(.white)
--                        .lineLimit(1)
--                        .minimumScaleFactor(0.7)
-+                    .padding(.vertical, 8 * scale)
-+                    .padding(.horizontal, 4 * scale)
-                 }
--                .padding(.vertical, 8 * scale)
--                .padding(.horizontal, 4 * scale)
-+                .frame(height: 178 * scale)
-+                .clipShape(RoundedRectangle(cornerRadius: 14 * scale))
-+                .overlay(
-+                    RoundedRectangle(cornerRadius: 14 * scale)
-+                        .stroke(selected ? Color(red: 0.95, green: 0.75, blue: 0.25) : Color.white.opacity(0.15), lineWidth: selected ? 3 * scale : 1)
-+                )
-             }
--            .frame(height: 118 * scale)
--            .clipShape(RoundedRectangle(cornerRadius: 14 * scale))
--            .overlay(
--                RoundedRectangle(cornerRadius: 14 * scale)
--                    .stroke(selected ? Color(red: 0.95, green: 0.75, blue: 0.25) : Color.white.opacity(0.15), lineWidth: selected ? 3 * scale : 1)
--            )
-+            .buttonStyle(.plain)
-+            .rotation3DEffect(.degrees(angle), axis: (x: 0, y: 1, z: 0), perspective: 0.6)
-+            .scaleEffect(shrink)
-         }
--        .buttonStyle(.plain)
-+        .frame(width: 130 * scale, height: 178 * scale)
-     }
- }
- 
--/// The character picker (0194, 0201, 0209, in the box): the hero on the left and the flat outfit grid on the right, the six character cards in a row at the bottom. The choice is saved to DmCharSelect.character (NSUserDefaults), which dm_char_select_apply_saved reads at startup before the game starts, so the next launch plays as the picked character. The roster is Mario / Luigi / Wario / Peach / Pauline / Toad; the hero and the grid follow the pick. Pauline and Toad need their model patches (0193) to play in-game — the picker itself only writes the name.
-+/// The character picker (0194, 0201, 0209, 0226, in the box): the hero on the left and the outfit picker on the right, the six character cards in a row at the bottom. The choice is saved to DmCharSelect.character (NSUserDefaults), which dm_char_select_apply_saved reads at startup before the game starts, so the next launch plays as the picked character. The roster is Mario / Luigi / Wario / Peach / Pauline / Toad; the hero and the picker follow the pick. Pauline and Toad need their model patches (0193) to play in-game — the picker itself only writes the name. The hero is a live preview (0226): it shows the last-tapped outfit's render, and the character promo art for "default" or before any tap. Cap + clothes cannot be composited (the renders are single-item), so the hero shows one item at a time.
- private struct CharacterPickerView: View {
-     let scale: CGFloat
-     @State private var selected: String = UserDefaults.standard.string(forKey: "DmCharSelect.character") ?? "mario"
-+    @State private var heroOutfitImage: String? = nil   // nil = the character promo art; otherwise an outfit render name
- 
-     private struct CharEntry: Identifiable {
-         let id: String
-@@ -554,15 +597,26 @@ private struct CharacterPickerView: View {
- 
-     var body: some View {
-         VStack(spacing: 6 * scale) {
--            // Top row (0209): the hero is back. 0201 dropped it when the stacked deck became a flat grid, but the settled design keeps the big image next to the clothes — "大图330宽" in the mockup is 330 mockup pixels, i.e. 170pt at 2x, the 0194 frame. Hero on the left in a fixed frame (so a narrow render like Peach or Pauline does not move the grid), grid on the right; both follow the picked character. The grid keeps 4 columns and scrolls; the character cards stay pinned at the bottom.
-+            // Top row (0209, 0226): the hero is back. 0201 dropped it when the stacked deck became a flat grid, but the settled design keeps the big image next to the clothes — "大图330宽" in the mockup is 330 mockup pixels, i.e. 170pt at 2x, the 0194 frame. Hero on the left in a fixed frame (so a narrow render like Peach or Pauline does not move the picker), picker on the right; both follow the picked character. The hero is a live preview (0226): it shows the last-tapped outfit's render, the promo art for "default".
-             HStack(alignment: .top, spacing: 12 * scale) {
--                if let img = dmCharImage(current.image) {
-+                if let hero = heroOutfitImage, let img = dmOutfitImage(hero) {
-                     Image(uiImage: img)
-                         .resizable()
-                         .scaledToFit()
-                         .frame(width: 170 * scale, height: 190 * scale)
-+                } else if let img = dmCharImage(current.image) {
-+                    Image(uiImage: img)
-+                        .resizable()
-+                        .scaledToFit()
-+                        .frame(width: 170 * scale, height: 190 * scale)
-+                }
-+                OutfitGridView(characterId: current.id, characterName: current.name, scale: scale) { item in
-+                    // "default" -> the promo art; otherwise the tapped
-+                    // outfit's render (for Luigi, a Mario render). A nil
-+                    // image (no render for the outfit) falls back to the
-+                    // promo art too.
-+                    heroOutfitImage = item.id == "default" ? nil : item.image
-                 }
--                OutfitGridView(characterId: current.id, characterName: current.name, scale: scale)
-             }
-             // Cards: one row, left to right. The selected card gets a gold ring.
-             HStack(spacing: 8 * scale) {
+     return RES_OK;
 -- 
 2.43.0
 

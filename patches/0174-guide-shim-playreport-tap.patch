@@ -1,8 +1,8 @@
-From 15943e76ef0b8fef81754a4c834fbad5fa6cac5a Mon Sep 17 00:00:00 2001
+From e92d2186294391fa3a7b4fd675a1dbd0065e113e Mon Sep 17 00:00:00 2001
 From: seedds <seedds@gmail.com>
 Date: Tue, 17 Nov 2026 13:14:17 +0000
-Subject: [PATCH] =?UTF-8?q?0174:=20guide=20SHIM=20=E2=80=94=20playReport?=
- =?UTF-8?q?=20stub=20+=20capture-phase=20tap-to-pressA?=
+Subject: [PATCH 064/121] =?UTF-8?q?0174:=20guide=20SHIM=20=E2=80=94=20play?=
+ =?UTF-8?q?Report=20stub=20+=20capture-phase=20tap-to-pressA?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -21,26 +21,14 @@ keydown, so it is unchanged in effect. Each synthesis logs one line so
 a device log shows whether taps reach it. playReport is stubbed so the
 guide's onload gets past its setCounterSetIdentifier call.
 ---
- dm/host/web_apple.m | 36 ++++++++++++++++++++++++++++++++++++
- 1 file changed, 36 insertions(+)
+ dm/host/web_apple.m | 31 +++++++++++++++++++++++++++++++
+ 1 file changed, 31 insertions(+)
 
 diff --git a/dm/host/web_apple.m b/dm/host/web_apple.m
-index ba25f68..8dd53be 100644
+index a81f0728..cc466dd4 100644
 --- a/dm/host/web_apple.m
 +++ b/dm/host/web_apple.m
-@@ -48,6 +48,11 @@ static NSString *const SHIM = @R"JS(
-     sendMessage: function (s) { post({k: 'msg', d: String(s)}); return true; },
-     endApplet: function () { post({k: 'end', r: 0}); },
-     setCursorScrollSpeed: function () {},
-+    // playReport: the Switch's play-activity service (setCounterSetIdentifier, incrementCounter). iOS has no such service, so every method is a logged
-+    // no-op -- a stub, not a fix: the cause is known and lies where the host cannot fix it (the page's own code, which calls it unconditionally on load;
-+    // without this the page's window.onload throws at the call and aborts, so its menu never becomes selectable). Same shape as setCursorScrollSpeed
-+    // and footer.setFixed above.
-+    playReport: stub({}, 'playReport.'),
-     footer: stub({
-       setAssign: function (b, label, fn) { assign[b] = typeof fn === 'function' ? fn : true; },
-       unsetAssign: function (b) { assign[b] = false; },
-@@ -178,6 +183,37 @@ static NSString *const SHIM = @R"JS(
+@@ -275,6 +275,37 @@ static NSString *const SHIM = @R"JS(
      if (el.focus) el.focus();
      pressA(el, true);
    }, true);

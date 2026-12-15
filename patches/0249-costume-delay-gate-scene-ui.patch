@@ -1,25 +1,26 @@
-From d24623f87a405f9132d550039da38a2488958630 Mon Sep 17 00:00:00 2001
+From 642c2c662d957c80535726d51fa7e0bf056c30df Mon Sep 17 00:00:00 2001
 From: seedds <seedds@gmail.com>
 Date: Thu, 26 Nov 2026 23:57:31 +0000
-Subject: [PATCH] 0249: costume delay gate, scene sub-vtable, costume button + box picker
+Subject: [PATCH 117/121] 0249: costume delay gate, scene sub-vtable, costume
+ button + box picker
 
 ---
- dm/host/hle_cheats.c                         |  37 ++++++++++++++++++++------
- dm/host/hle_fs.c                             |  36 +++++++++++++++++++++----
+ dm/host/hle_cheats.c                         |  37 ++++++++++++++----
+ dm/host/hle_fs.c                             |  36 +++++++++++++++---
  dm/ios/Sources/DmGameMenu.h                  |   1 +
- dm/ios/Sources/DmGamepad.m                   |  35 ++++++++++++++++++++++--
- dm/ios/Sources/DmPadGeometry.h               |  25 ++++++++++++++++--
- dm/ios/Sources/GameMenu.swift                |   6 ++---
- dm/ios/Sources/InGameCostumePicker.swift     |  38 +++++++++++++++++++--------
- dm/ios/Sources/Launcher.swift                |   2 +-
+ dm/ios/Sources/DmGamepad.m                   |  34 ++++++++++++++++-
+ dm/ios/Sources/DmPadGeometry.h               |  25 +++++++++++-
+ dm/ios/Sources/GameMenu.swift                |   2 +-
+ dm/ios/Sources/InGameCostumePicker.swift     |  38 +++++++++++++------
  dm/ios/Sources/PadIcons/pad_line_costume.png | Bin 0 -> 10964 bytes
- 9 files changed, 148 insertions(+), 32 deletions(-)
+ 8 files changed, 144 insertions(+), 29 deletions(-)
+ create mode 100644 dm/ios/Sources/PadIcons/pad_line_costume.png
 
 diff --git a/dm/host/hle_cheats.c b/dm/host/hle_cheats.c
-index 0c2be26..c704406 100644
+index ab6ead39..0f3b6bb8 100644
 --- a/dm/host/hle_cheats.c
 +++ b/dm/host/hle_cheats.c
-@@ -1653,7 +1653,7 @@ static void costume_override_present(void) {
+@@ -2148,7 +2148,7 @@ static void costume_override_present(void) {
  #define INGAME_BUILD_ID      "b424be150a8e7d78701cbe7a439d9ebf"  // NSO build id, first 16 bytes hex (1.4.1 main, BUILD_141)
  #define INGAME_SEND_MSG      0x75cbd0ull   // generic send-message function
  #define INGAME_CHANGE_STR    0xe6ec60ull   // "ChangeClothes" rodata string
@@ -28,7 +29,7 @@ index 0c2be26..c704406 100644
  #define INGAME_SLOT_LO       0x12c5d90ull  // first scene nerve slot (.data vaddr)
  #define INGAME_SLOT_HI       0x12c5f80ull  // end of the scene nerve-slot run (exclusive)
  #define INGAME_NERVE_LO      0x12c4ee8ull  // first scene nerve object
-@@ -1686,15 +1686,22 @@ static int ingame_build_ok(void) {
+@@ -2181,15 +2181,22 @@ static int ingame_build_ok(void) {
      return bid && strncmp(bid, INGAME_BUILD_ID, 32) == 0;
  }
  
@@ -58,7 +59,7 @@ index 0c2be26..c704406 100644
      if (mem_read(scene + 0x08, 8, &keeper) != 0 || !keeper) return 0;
      if (mem_read(keeper + 0x00, 8, &link) != 0 || link != scene) return 0;
      if (mem_read(keeper + 0x08, 8, &cur) != 0) return 0;
-@@ -1785,6 +1792,20 @@ static uint64_t ingame_scene_scan(uint64_t base) {
+@@ -2280,6 +2287,20 @@ static uint64_t ingame_scene_scan(uint64_t base) {
              if (ingame_keeper_test(k, base, hb, hopen, &o)) {
                  matched++;
                  if (ingame_scene_valid(o, base)) scene = o;
@@ -80,10 +81,10 @@ index 0c2be26..c704406 100644
          }
      }
 diff --git a/dm/host/hle_fs.c b/dm/host/hle_fs.c
-index bb5c7bd..2a481c8 100644
+index 961f1ef7..b133d77a 100644
 --- a/dm/host/hle_fs.c
 +++ b/dm/host/hle_fs.c
-@@ -881,6 +881,22 @@ static const char *dm_char_nonbody_cores[] = {
+@@ -2052,6 +2052,22 @@ static const char *dm_char_nonbody_cores[] = {
      "PeachHeadShort", "PeachSkirt", "PonchoGuitar", "PonchoPoncho",
      "SpaceHelmet",
  };
@@ -106,7 +107,7 @@ index bb5c7bd..2a481c8 100644
  static int dm_char_redirect(const char *p, char *out, size_t n) {
      // The path checks come first, so a player-model open is logged even when
      // no character is picked: the log then proves the game opens the file at
-@@ -952,7 +968,15 @@ static int dm_char_redirect(const char *p, char *out, size_t n) {
+@@ -2123,7 +2139,15 @@ static int dm_char_redirect(const char *p, char *out, size_t n) {
      // FrameHeap (0240 line). Forcing the core to empty makes this file a
      // default part, so the redirect below can only name the character's
      // default part (small files); the character swap itself is untouched.
@@ -123,7 +124,7 @@ index bb5c7bd..2a481c8 100644
      // The overlay lives on the mount the game named (h_fs_MountRom attaches
      // DM_ROMFS_OVERLAY to the MountRom name, i.e. "content"); there is no
      // "rom" mount on device, so a lookup for a mount named "rom" finds
-@@ -1008,10 +1032,12 @@ static int dm_char_redirect(const char *p, char *out, size_t n) {
+@@ -2179,10 +2203,12 @@ static int dm_char_redirect(const char *p, char *out, size_t n) {
      // A set value names the costume to force ("default" = the character's own
      // default part); unset follows the save, with the adapted-or-default rule.
      const char *slot = !strcmp(part, "Cap") ? cap : clothes;
@@ -141,22 +142,22 @@ index bb5c7bd..2a481c8 100644
      // stock costume cap. The cap loader looks the cap model up by name
      // ("MarioCap") inside the cap file, like the High/Mechanic loaders
 diff --git a/dm/ios/Sources/DmGameMenu.h b/dm/ios/Sources/DmGameMenu.h
-index 51bb21e..04da579 100644
+index 6610dfcb..56395bfd 100644
 --- a/dm/ios/Sources/DmGameMenu.h
 +++ b/dm/ios/Sources/DmGameMenu.h
-@@ -15,6 +15,7 @@ void dm_hud_pad_open_editor(void);   // HudPadEditor.m: the in-game menu's "HUD
+@@ -29,6 +29,7 @@ void dm_hud_pad_open_editor(void);   // HudPadEditor.m: the in-game menu's "HUD
  void dm_hud_pad_apply_saved(void);   // HudPadEditor.m: the saved DmHudPad.* settings go into the DM_HUD_* environment before the game starts
  void dm_char_select_apply_saved(void);   // CharSelectPersist.m (0168): the saved DmCharSelect.* settings go into the DM_CHAR_* environment before the game starts
  void dm_costume_apply_now(void);   // hle_cheats.c (0246): the in-game picker's tap calls this after writing DmCharSelect.* and setenv'ing DM_CHAR_* -- it arms the in-game change (SaveData write + ChangeClothes) on the next presented frame
 +void dm_costume_open_picker(void);   // InGameCostumePicker.swift (0249): the gamepad's costume button beside the gear opens the in-game picker (C entry point, @_cdecl)
  void dm_gamepad_touch_feedback(bool on);   // DM_TOUCH_HAPTICS
  bool dm_setting_live(const char *env, const char *value);
- void *dm_quit_menu(void);   // front_ios.m: the menu's last item, Quit <game>, which opens the quit prompt (a retained UIMenu, shown inline)   // front_ios.m: value NULL asks whether the running game takes env at once; otherwise applies it
+ bool dm_tv_connected(void);   // front_ios.m: true while an external display presents the game window
 diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
-index b6484e8..5de511c 100644
+index f4ffd0ce..ad0dfb9f 100644
 --- a/dm/ios/Sources/DmGamepad.m
 +++ b/dm/ios/Sources/DmGamepad.m
-@@ -48,7 +48,7 @@
+@@ -50,7 +50,7 @@
  
  enum { B_A = 0, B_B, B_X, B_Y, B_LS, B_RS, B_L, B_R, B_ZL, B_ZR, B_PLUS, B_MINUS, B_LEFT, B_UP, B_RIGHT, B_DOWN, B_N };
  enum { E_A = 0, E_B, E_Y, E_ZL, E_L, E_MINUS, E_PLUS, E_JUMP, E_PHOTO, E_MENU, E_N };   // the movable controls (the button editor), the menu included (0117); others are hidden (X, ZR, R, L3, R3, D-pad) or floating (the stick)
@@ -165,17 +166,17 @@ index b6484e8..5de511c 100644
  static NSString *const k_lineEditKeys[E_N] = {@"a", @"b", @"y", @"zl", @"l", @"minus", @"plus", @"jump", @"photo", @"menu"};   // the NSUserDefaults offsets' keys
  static NSString *const k_lineEditNames[E_N] = {@"A键", @"B键", @"攻击键", @"撞地键", @"视角键", @"+键", @"−键", @"跳跃键", @"拍照键", @"设置键"};   // the editor's name for the selected icon
  enum { C_NONE = 0, C_STICK, C_DPAD, C_FACE, C_BTN, C_GAME };   // which control a touch holds; C_GAME: none, the touch goes to the game's touch screen (finger slot << 8)
-@@ -146,6 +146,7 @@ void front_ios_quit_controllers(void);   // front_ios.m: the controllers changed
- @interface DmGamepad : UIView <UIGestureRecognizerDelegate>
- - (void)arrange:(DmLayout)layout;
+@@ -305,6 +305,7 @@ void front_ios_quit_controllers(void);   // front_ios.m: the controllers changed
  - (BOOL)menuTakes:(CGPoint)p;
+ - (void)menuOpen:(BOOL)open;
+ - (BOOL)menuRevealedBy:(UIEvent *)e;
 +- (BOOL)costumeTakes:(CGPoint)p;   // (0249) the costume button's hit test, like the menu's
  @end
  // The menu button: a UIButton whose menu is the in-game menu (UIKit draws it and takes the touches while it is open). Its hit circle is larger than the drawn one, and a key nearer
  // to the touch wins (− / + sit beside it), so it asks the pad
-@@ -154,6 +155,13 @@ void front_ios_quit_controllers(void);   // front_ios.m: the controllers changed
- @implementation DmMenuButton
- - (BOOL)pointInside:(CGPoint)p withEvent:(UIEvent *)e { DmGamepad *pad = (DmGamepad *)self.superview; return [pad menuTakes:[self convertPoint:p toView:pad]]; }
+@@ -320,6 +321,13 @@ void front_ios_quit_controllers(void);   // front_ios.m: the controllers changed
+     [super contextMenuInteraction:i willEndForConfiguration:c animator:a]; [(DmGamepad *)self.superview menuOpen:NO];
+ }
  @end
 +
 +// The costume button (0249): like the menu button, a UIButton of its own below the gear; it opens the in-game costume picker (InGameCostumePicker.swift), it is not in the button editor (it follows the gear), and its hit circle is the menu's.
@@ -185,19 +186,19 @@ index b6484e8..5de511c 100644
 +- (BOOL)pointInside:(CGPoint)p withEvent:(UIEvent *)e { DmGamepad *pad = (DmGamepad *)self.superview; return [pad costumeTakes:[self convertPoint:p toView:pad]]; }
 +@end
  static __weak DmGamepad *g_view;
- static void pads_start(void);   // Physical controllers, below
- 
-@@ -186,6 +194,7 @@ static void pads_start(void);   // Physical controllers, below
-     DmPadGeo _geoLine;                             // the geometry with the editor's size and drag offsets applied
-     CALayer *_hint; CATextLayer *_hintText; NSString *_hintWords;   // the 3D layout's right-stick hint: words only, once per launch (see "The right-stick hint")
-     DmMenuButton *_menu;                           // opens the in-game menu (GameMenu.swift)
+ static _Atomic uint64_t g_gamepad_gen __attribute__((section("__DATA,__dm_keep")));
+ static __weak DmGamepad *g_kbd_owner;
+@@ -362,6 +370,7 @@ static int cp_handle_key(GCKeyCode code, BOOL pressed);   // Controller applet p
+     NSTimeInterval _menuRevealedAt;                // timestamp of the touch event that revealed an auto-hidden gear: that touch does not open it
+     CGPoint _menuPosition;                         // saved fractions [0, 1] of the safe travel area, independent of drag preview
+     BOOL _menuMoved;
 +    DmCostumeButton *_costume;                     // (0249) opens the in-game costume picker, below the gear
      UIImpactFeedbackGenerator *_touchFeedback;       // one short feedback per touch-control press edge
      unsigned _hapticSticks;
      BOOL _stickShown;                              // the left stick was held at the last refresh
-@@ -379,6 +388,12 @@ static void glassDiscSetOpacity(CAGradientLayer *disc, CGFloat p) {   // the fal
-         __weak DmGamepad *weakSelf = self;
-         [_menu addAction:[UIAction actionWithHandler:^(UIAction *a) { (void)a; [weakSelf reset]; }] forControlEvents:UIControlEventMenuActionTriggered];   // the menu opens: release every key and touch first
+@@ -612,6 +621,12 @@ static void glassDiscSetOpacity(CAGradientLayer *disc, CGFloat p) {   // the fal
+         [_menu addAction:[UIAction actionWithHandler:^(UIAction *a) { (void)a; [weakSelf showMenu]; }] forControlEvents:UIControlEventTouchDown];
+         [_menu addAction:[UIAction actionWithHandler:^(UIAction *a) { (void)a; [weakSelf reset]; kbd_reset(); }] forControlEvents:UIControlEventMenuActionTriggered];   // the menu opens: release every key and touch first
          [self addSubview:_menu];
 +        _costume = [DmCostumeButton buttonWithType:UIButtonTypeCustom];   // (0249) the costume button, beside the gear: the same line-icon set, the same size
 +        _costume.backgroundColor = UIColor.clearColor;
@@ -205,24 +206,23 @@ index b6484e8..5de511c 100644
 +        _costume.accessibilityLabel = @"Costume";
 +        [_costume addTarget:self action:@selector(openCostumePicker) forControlEvents:UIControlEventTouchUpInside];
 +        [self addSubview:_costume];
-         if (!_glassView[0]) {   // below iOS 26 (no real glass): the vector glass discs, each below its icon layer (the menu's below the menu's layer)
-             for (int g = 0; g < G_N; g++) {
-                 CAGradientLayer *disc = glassDiscLayer();
-@@ -494,6 +509,11 @@ static int dropIndex(int b) { return b == B_ZL ? DM_PAD_ZL : b == B_L ? DM_PAD_L
- - (CGPoint)clickCenter:(int)b { return self.geo->click[b == B_RS]; }
- - (CGRect)pillRect:(int)b { return self.geo->pill[b == B_PLUS ? DM_PAD_PLUS : DM_PAD_MINUS]; }
- - (CGPoint)menuCenter { return self.geo->swap; }
+         const char *padQuit = getenv("DM_PAD_QUIT_HINT");   // the shell passes the player's language with {-} and {+}; empty turns it off
+         _padHintWords = padQuit ? [NSString stringWithUTF8String:padQuit] : @"Hold {-} and {+} to quit";
+         _padHint = [UIView new]; _padHint.userInteractionEnabled = NO; _padHint.hidden = YES; _padHint.alpha = 0;
+@@ -1026,6 +1041,10 @@ static int dropIndex(int b) { return b == B_ZL ? DM_PAD_ZL : b == B_L ? DM_PAD_L
+     if (CGRectIsNull(safe) || CGRectIsEmpty(safe)) return CGRectZero;
+     CGFloat margin = MIN(self.geo->swapR, MIN(safe.size.width, safe.size.height) / 2);
+     return CGRectInset(safe, margin, margin);
 +- (CGPoint)costumeCenter {   // (0249) below the gear, clear of the − / + pills (which sit 12pt from the gear's edge): two hit radii plus a gap, so the hit circles never overlap; it follows the gear when the gear is dragged (0117)
 +    CGFloat gap = MAX(self.geo->swapR * 1.6, 22) * 2 + 8;
 +    CGPoint mc = self.menuCenter;
 +    return CGPointMake(mc.x, mc.y + gap);
-+}
+ }
  
  static CGFloat dist(CGPoint a, CGPoint b) { return hypot(a.x - b.x, a.y - b.y); }
- static int lockedKey(int c) {   // DmPadGeometry.h's control → the key it presses
-@@ -506,6 +526,13 @@ static int lockedKey(int c) {   // DmPadGeometry.h's control → the key it pres
-     if (_tap || _padOff || (_layout.separated && !CGRectContainsPoint(_layout.controls, p))) return YES;
-     return dm_pad_menu_takes(self.geo, _full, _layout.separated, p);
+@@ -1104,6 +1123,13 @@ static int lockedKey(int c) {   // DmPadGeometry.h's control → the key it pres
+     CGFloat kd;
+     return dm_pad_locked_at(self.geo, self.stickClicksOn, _layout.separated, p, &kd) < 0 || d < kd;
  }
 +- (BOOL)costumeTakes:(CGPoint)p {   // (0249) the costume button takes a touch in its hit circle unless a locked key's target is nearer, or the gear is nearer (the circles never overlap by construction; this is the tie-break)
 +    if (_editing) return NO;   // the button editor is open: the touch falls through to the pad (the costume button is not movable, it follows the gear)
@@ -234,15 +234,15 @@ index b6484e8..5de511c 100644
  - (uint64_t)faceAt:(CGPoint)p {   // keys under the finger in the diamond (between two keys both count); a hidden key cannot be pressed (0146)
      uint64_t m = 0;
      for (int b = B_A; b <= B_Y; b++) if (![self keyUserHidden:b] && dist(p, [self facePos:b]) <= [self lineFaceHitR:b]) m |= 1ull << b;
-@@ -686,6 +713,7 @@ static CGRect growRect(CGRect r, CGFloat fill) {   // grow a rect about its cent
-     _photo.frame = growRect(squareFrame([self photoCenter], 2 * [self lineExtraRFor:E_PHOTO]), DM_PAD_LINE_FILL);
-     CGFloat mr = self.geo->swapR; CGPoint mc = self.menuCenter;
+@@ -1355,6 +1381,7 @@ static CGRect growRect(CGRect r, CGFloat fill) {   // grow a rect about its cent
+     }
      _menu.frame = growRect(squareFrame(mc, 2 * mr), k_padMenuFill); _menu.layer.cornerRadius = _menu.frame.size.width / 2;
+     _menu.layer.shadowPath = [UIBezierPath bezierPathWithOvalInRect:_menu.bounds].CGPath;
 +    _costume.frame = growRect(squareFrame([self costumeCenter], 2 * mr), k_padMenuFill); _costume.layer.cornerRadius = _costume.frame.size.width / 2;   // (0249) the same size as the gear, below it
      for (int g = 0; g < G_N; g++) {   // the glass follows its button: the same centre and size, through the size slider and drags (the geometry already carries them)
          CGRect f = [self glassFrame:g];
          if (_glassView[g]) { _glassView[g].frame = f; _glassView[g].layer.cornerRadius = f.size.width / 2; }
-@@ -724,12 +752,14 @@ static CGRect growRect(CGRect r, CGFloat fill) {   // grow a rect about its cent
+@@ -1395,12 +1422,14 @@ static CGRect growRect(CGRect r, CGFloat fill) {   // grow a rect about its cent
          case G_MINUS: { CGRect r = [self pillRect:B_MINUS]; return squareFrame(CGPointMake(CGRectGetMidX(r), CGRectGetMidY(r)), 2 * [self linePillRFor:E_MINUS]); }
          case G_JUMP: return squareFrame([self jumpCenter], 2 * [self lineExtraRFor:E_JUMP]);
          case G_PHOTO: return squareFrame([self photoCenter], 2 * [self lineExtraRFor:E_PHOTO]);
@@ -258,16 +258,16 @@ index b6484e8..5de511c 100644
  }
  - (void)syncGlassVisibility {
      for (int g = 0; g < G_N; g++) {
-@@ -1331,6 +1361,7 @@ static BOOL pads_slotted(GCController *gone) {
- - (void)updateControlVisibility {
-     _controls.hidden = _padOff;
-     _menu.hidden = (_padOff && _layout.onTV);   // the gear stays visible in the button editor (it is adjustable now, 0117)
-+    _costume.hidden = (_padOff && _layout.onTV);   // (0249) the costume button follows the gear
+@@ -1912,6 +1941,7 @@ static const CGFloat k_panel_default[1][2] = {{0.30, 0.58}};   // pad: the bar's
+     _padOff = hidden;
+     _controls.hidden = hidden;
+     _menu.hidden = _menuMode == DmMenuModeOff;   // the gear stays visible in the button editor (it is adjustable there, 0117)
++    _costume.hidden = _menu.hidden;   // (0249) the costume button follows the gear
      [self syncGlassVisibility];   // the glass hides with the whole touch pad while a controller is in use
- }
- - (void)padsChanged:(NSNotification *)note {
+     if (_menu.hidden || !_padConnected) [self hidePadHintNow];
+     else if (changed) [self showMenu];
 diff --git a/dm/ios/Sources/DmPadGeometry.h b/dm/ios/Sources/DmPadGeometry.h
-index d2efd77..12909aa 100644
+index d2efd777..12909aa0 100644
 --- a/dm/ios/Sources/DmPadGeometry.h
 +++ b/dm/ios/Sources/DmPadGeometry.h
 @@ -130,6 +130,16 @@ static inline DmPadGeo dm_pad_geo_at(CGRect bounds, UIEdgeInsets insets, DmLayou
@@ -331,33 +331,20 @@ index d2efd77..12909aa 100644
  static inline DmPadHit dm_pad_hit(const DmPadGeo *g, BOOL full, BOOL sep, BOOL tap, BOOL stickFree, CGPoint p) {
      if (tap) return (DmPadHit){DM_PAD_HIT_NONE, -1};
 diff --git a/dm/ios/Sources/GameMenu.swift b/dm/ios/Sources/GameMenu.swift
-index bc66694..ab2b8dd 100644
+index 052283a6..2b7f52f5 100644
 --- a/dm/ios/Sources/GameMenu.swift
 +++ b/dm/ios/Sources/GameMenu.swift
-@@ -21,18 +21,18 @@ private func gameMenuItems() -> [UIMenuElement] {
-     let layout = UIMenu(title: LauncherText.text("ui.controllerLayout", "Controller layout"), image: UIImage(systemName: "gamecontroller"), options: .singleSelection, children: layouts)   // a choice's value shows in its submenu: a subtitle would make each row two lines
-     let padSettings = UIAction(title: "按键设置", image: UIImage(systemName: "gamecontroller.fill")) { _ in dm_gamepad_open_pad_settings() }   // the button editor (DmGamepad.m): the icons' size and where they sit
-     let hudSettings = UIAction(title: "HUD 设置", image: UIImage(systemName: "gauge")) { _ in dm_hud_pad_open_editor() }   // (0148) the pad-style HUD editor (HudPadEditor.m): drag the elements on the game, live in the running game
--    let costumeSettings = UIAction(title: "换装", image: UIImage(systemName: "tshirt")) { _ in dm_costume_open_picker() }   // (0246) the in-game costume picker: the same character/outfit picker as the launcher, over the game; a tap applies the costume in-game (SaveData write + ChangeClothes), a character change takes effect at the next kingdom entry
+@@ -145,7 +145,7 @@ func gameMenuItems() -> [UIMenuElement] {
+     if dm_pad_custom_offered() { controls.append(touchControlsMenu()) }
+     controls.append(UIAction(title: "按键设置", image: UIImage(systemName: "gamecontroller.fill")) { _ in dm_gamepad_open_pad_settings() })   // the button editor (DmGamepad.m): the icons' size and where they sit
+     controls.append(UIAction(title: "HUD \u{8bbe}\u{7f6e}", image: UIImage(systemName: "gauge")) { _ in dm_hud_pad_open_editor() })   // (0148) the pad-style HUD editor (HudPadEditor.m): drag the elements on the game, live in the running game
+-    controls.append(UIAction(title: "\u{6362}\u{88c5}", image: UIImage(systemName: "tshirt")) { _ in dm_costume_open_picker() })   // (0246) the in-game costume picker: a tap applies the costume in-game (SaveData write + ChangeClothes)
 +    // (0249) the costume picker left the gear menu: it has its own button on the main screen, beside the gear (DmGamepad.m)
      var items: [UIMenuElement] = []
      var placed = false
      if let m = gameMenuModel {
-         for section in m.sections {
--            var rows: [UIMenuElement] = section == "Controls" ? [layout, padSettings, hudSettings, costumeSettings] : []
-+            var rows: [UIMenuElement] = section == "Controls" ? [layout, padSettings, hudSettings] : []
-             if section == "Controls" { placed = true }
-             for s in m.rows(in: section) where (s.kind == "choice" || s.kind == "toggle") && dm_setting_live(s.env, nil) { rows.append(gameMenuRow(m, s)) }
-             if !rows.isEmpty { items.append(UIMenu(options: .displayInline, children: rows)) }
-         }
-     }
--    if !placed { items.insert(UIMenu(options: .displayInline, children: [layout, padSettings, hudSettings, costumeSettings]), at: 0) }
-+    if !placed { items.insert(UIMenu(options: .displayInline, children: [layout, padSettings, hudSettings]), at: 0) }
-     items.append(Unmanaged<UIMenu>.fromOpaque(dm_quit_menu()).takeRetainedValue())   // Quit <game>, last and on its own: it opens the quit prompt (front_ios.m)
-     return items
- }
 diff --git a/dm/ios/Sources/InGameCostumePicker.swift b/dm/ios/Sources/InGameCostumePicker.swift
-index bf90c92..8df5b54 100644
+index bf90c92c..8df5b54b 100644
 --- a/dm/ios/Sources/InGameCostumePicker.swift
 +++ b/dm/ios/Sources/InGameCostumePicker.swift
 @@ -2,8 +2,7 @@ import SwiftUI
@@ -445,19 +432,6 @@ index bf90c92..8df5b54 100644
          }
          .onDisappear { dmCostumePickerController = nil }
      }
-diff --git a/dm/ios/Sources/Launcher.swift b/dm/ios/Sources/Launcher.swift
-index df9fabd..ecc3f1f 100644
---- a/dm/ios/Sources/Launcher.swift
-+++ b/dm/ios/Sources/Launcher.swift
-@@ -163,7 +163,7 @@ private struct DocumentPicker: UIViewControllerRepresentable {
- /// Liquid Glass for the launcher's panels (0181, 0194, 0201, 0206, 0217): iOS 26 native .glassEffect, regular; below iOS 26 a translucent material fill. The deployment target is iOS 26, so the fallback is dead code kept for the pattern's sake — the same ladder the pad's discs use (0111: real UIGlassEffect on 26+, vector disc below). Layered, not flat: a soft inner highlight along the top edge and a gentle drop shadow give the card depth; the corner radius is a little larger (32) for the game's rounded, playful shapes. Glass needs something behind it to refract: the backdrop is a deep navy-black base, neutral on purpose — the text is white on dark glass, and a loud backdrop would fight it.
- ///
- /// `opacity` (0194, 0201, 0206, 0217) is the ONE glass-intensity setting (UserDefaults DmGlassOpacity, 0-100, default 70): 0 makes the glass vanish entirely (no effect, no tint, no shadow), 100 is the deepest. The box and the bottom bar read the same value, so one slider drives both. `light` is the bottom bar's pale pill: a white tint instead of the dark navy one, so its dark icons stay readable. (0217: one .regular glass throughout, .interactive() so it shimmers under a touch like the pad's discs; the strength fades the glass layer's own opacity 0 -> 1 from the slider's 0 to the 70 anchor and holds 1 past it, and the tint is one continuous line over the whole range, deepening to 100. The 0206 .clear/.regular switch at 35 is gone — it made the panel jump colour the instant the slider crossed it; now 0 -> 100 is a single smooth ramp.)
--private extension View {
-+extension View {   // (0249) was private: the in-game costume picker (InGameCostumePicker.swift) reuses the same glass card, so the box looks like the launcher's and follows the same DmGlassOpacity slider
-     @ViewBuilder func dmGlassCard(cornerRadius: CGFloat = 32, opacity: Double = 70, light: Bool = false) -> some View {
-         let op = max(0, min(100, opacity)) / 100
-         dmGlassBase(cornerRadius: cornerRadius, opacity: op, light: light)
 diff --git a/dm/ios/Sources/PadIcons/pad_line_costume.png b/dm/ios/Sources/PadIcons/pad_line_costume.png
 new file mode 100644
 index 0000000000000000000000000000000000000000..0e94992fe066450019801fdf3fda8185f62b5888
@@ -663,4 +637,7 @@ W(QFB%Ib`^^Us+y5u3F|@*#84^q9|wp
 
 literal 0
 HcmV?d00001
+
+-- 
+2.43.0
 
