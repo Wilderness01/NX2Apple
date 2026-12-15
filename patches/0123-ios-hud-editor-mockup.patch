@@ -1,8 +1,8 @@
-From 441f94dd85ab1fd55ba5f515ebd9e44b9e7f3614 Mon Sep 17 00:00:00 2001
+From 979f73337f61df01c27847bf694b125968feaec1 Mon Sep 17 00:00:00 2001
 From: seedds <seedds@gmail.com>
 Date: Thu, 12 Nov 2026 16:30:00 +0000
-Subject: [PATCH] 0123: HUD editor matches the approved mockup (background, 5
- elements, compass/hints split) + launcher credit
+Subject: [PATCH 020/121] 0123: HUD editor matches the approved mockup
+ (background, 5 elements, compass/hints split) + launcher credit
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -30,15 +30,15 @@ any log and stays unmoved in-game (known limitation).
  dm/ios/Sources/HudBackgrounds/hud_bg_ipad.jpg | Bin 0 -> 750207 bytes
  .../Sources/HudBackgrounds/hud_bg_iphone.jpg  | Bin 0 -> 618898 bytes
  dm/ios/Sources/HudEditor.swift                | 718 ++++++++++++++----
- dm/ios/Sources/Launcher.swift                 |   2 +
- 10 files changed, 925 insertions(+), 287 deletions(-)
+ dm/ios/Sources/Launcher.swift                 |   4 +-
+ 10 files changed, 926 insertions(+), 288 deletions(-)
  create mode 100644 dm/ios/Sources/HudBackgrounds/hud_bg_169.jpg
  create mode 100644 dm/ios/Sources/HudBackgrounds/hud_bg_duo.jpg
  create mode 100644 dm/ios/Sources/HudBackgrounds/hud_bg_ipad.jpg
  create mode 100644 dm/ios/Sources/HudBackgrounds/hud_bg_iphone.jpg
 
 diff --git a/dm/games/0100000000010000/hud_edge.c b/dm/games/0100000000010000/hud_edge.c
-index 46b005a..3166e84 100644
+index 46b005a8..3166e847 100644
 --- a/dm/games/0100000000010000/hud_edge.c
 +++ b/dm/games/0100000000010000/hud_edge.c
 @@ -1,13 +1,13 @@
@@ -499,7 +499,7 @@ index 46b005a..3166e84 100644
      // a fixed offset cannot drift. Hidden: the original pushed off-screen
      // (the translation only; the size does not matter off-screen).
 diff --git a/dm/games/0100000000010000/patches.py b/dm/games/0100000000010000/patches.py
-index 0be7019..2c3d2b5 100644
+index 0be70191..2c3d2b54 100644
 --- a/dm/games/0100000000010000/patches.py
 +++ b/dm/games/0100000000010000/patches.py
 @@ -16,17 +16,17 @@ BUILD_141 = 'b424be150a8e7d78701cbe7a439d9ebf'   # main 1.4.1 (game.tsv v393216)
@@ -670,7 +670,7 @@ index 0be7019..2c3d2b5 100644
       'blocked': 'the stubs have no function-matched form yet'},
  ]
 diff --git a/dm/host/hud_manual.c b/dm/host/hud_manual.c
-index fc5fec8..ce1cfa2 100644
+index fc5fec87..ce1cfa2f 100644
 --- a/dm/host/hud_manual.c
 +++ b/dm/host/hud_manual.c
 @@ -1,5 +1,6 @@
@@ -734,7 +734,7 @@ index fc5fec8..ce1cfa2 100644
      memcpy(st + HUD_MANUAL_PARAMS_OFF, params, sizeof params);
      memcpy(st + HUD_MANUAL_MASK_OFF, &manual, 4);
 diff --git a/dm/host/hud_manual.h b/dm/host/hud_manual.h
-index 7622b40..ac5ecd0 100644
+index 7622b407..ac5ecd04 100644
 --- a/dm/host/hud_manual.h
 +++ b/dm/host/hud_manual.h
 @@ -1,15 +1,16 @@
@@ -56625,7 +56625,7 @@ literal 0
 HcmV?d00001
 
 diff --git a/dm/ios/Sources/HudEditor.swift b/dm/ios/Sources/HudEditor.swift
-index 5c6a974..1cb768e 100644
+index 5c6a974f..1cb768e3 100644
 --- a/dm/ios/Sources/HudEditor.swift
 +++ b/dm/ios/Sources/HudEditor.swift
 @@ -1,18 +1,36 @@
@@ -57486,18 +57486,20 @@ index 5c6a974..1cb768e 100644
                  }
                  .padding()
 diff --git a/dm/ios/Sources/Launcher.swift b/dm/ios/Sources/Launcher.swift
-index 6c836f5..4ebf576 100644
+index e161cddb..f285e947 100644
 --- a/dm/ios/Sources/Launcher.swift
 +++ b/dm/ios/Sources/Launcher.swift
-@@ -169,6 +169,8 @@ private struct LauncherView: View {
-                     }
-                     Text((info("CFBundleDisplayName") as? String) ?? "Game")
-                         .font(.title.weight(.bold)).multilineTextAlignment(.center)
-+                    Text("by 与荒野制作")
-+                        .font(.subheadline).foregroundStyle(.secondary)
-                     Text("\(LauncherText.text("ui.version", "Version")) \((info("CFBundleShortVersionString") as? String) ?? "")")
-                         .font(.callout).foregroundStyle(.secondary)
-                     playButton
+@@ -235,7 +235,9 @@ private struct LauncherView: View {
+             GameIcon(art: appIcon().map { Image(uiImage: $0) }, side: size)
+             Text((info("CFBundleDisplayName") as? String) ?? "Game")
+                 .font(.system(.title, design: .rounded).weight(.bold)).multilineTextAlignment(.center).lineLimit(3)
+-            Text(([Self.publisher] + ["Ver. \((info("CFBundleShortVersionString") as? String) ?? "1.0")"]).compactMap { $0 }.joined(separator: " · "))
++            Text("by \u{4e0e}\u{8352}\u{91ce}\u{5236}\u{4f5c}")
++                .font(.subheadline).foregroundStyle(.secondary)
++            Text(([Self.publisher] + ["\(LauncherText.text("ui.version", "Version")) \((info("CFBundleShortVersionString") as? String) ?? "1.0")"]).compactMap { $0 }.joined(separator: " · "))
+                 .font(.callout).foregroundStyle(.secondary).lineLimit(1)
+             playButton
+         }
 -- 
 2.43.0
 
