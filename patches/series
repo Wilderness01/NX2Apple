@@ -165,3 +165,4 @@
 0256-costume-teardown-path-lock.patch
 0257-msl-mode-pipeline-arg.patch
 0258-swift-syntax-fixes.patch
+0259-swift-compile-fixes.patch
