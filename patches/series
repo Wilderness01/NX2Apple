@@ -166,3 +166,4 @@
 0257-msl-mode-pipeline-arg.patch
 0258-swift-syntax-fixes.patch
 0259-swift-compile-fixes.patch
+0260-hle-fs-missing-brace.patch
