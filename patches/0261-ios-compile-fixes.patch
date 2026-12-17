@@ -1,0 +1,101 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: seedds <seedds@gmail.com>
+Date: Thu, 17 Dec 2026 04:35:28 +0000
+Subject: [PATCH] 0261: dm_log_line rename, costume full=YES, brace placement
+
+---
+ dm/ios/Sources/DmGameMenu.h              |  2 +-
+ dm/ios/Sources/DmGamepad.m               |  4 ++--
+ dm/ios/Sources/InGameCostumePicker.swift | 10 +++++-----
+ dm/ios/Sources/front_ios.m               |  2 +-
+ 4 files changed, 9 insertions(+), 9 deletions(-)
+
+diff --git a/dm/ios/Sources/DmGameMenu.h b/dm/ios/Sources/DmGameMenu.h
+index 789bc9c14..de2cdcb5f 100644
+--- a/dm/ios/Sources/DmGameMenu.h
++++ b/dm/ios/Sources/DmGameMenu.h
+@@ -30,7 +30,7 @@ void dm_hud_pad_apply_saved(void);   // HudPadEditor.m: the saved DmHudPad.* set
+ void dm_char_select_apply_saved(void);   // CharSelectPersist.m (0168): the saved DmCharSelect.* settings go into the DM_CHAR_* environment before the game starts
+ void dm_costume_apply_now(void);   // hle_cheats.c (0246): the in-game picker's tap calls this after writing DmCharSelect.* and setenv'ing DM_CHAR_* -- it arms the in-game change (SaveData write + ChangeClothes) on the next presented frame
+ void dm_costume_open_picker(void);   // InGameCostumePicker.swift (0249): the gamepad's costume button beside the gear opens the in-game picker (C entry point, @_cdecl)
+-void dm_log(const char *msg);   // front_ios.m (0250): Swift's log line into Documents/log.txt (the LOG macro is C-only, so Swift cannot call it; pass the full line, "[dm] " prefix included, as the host's own lines do)
++void dm_log_line(const char *msg);   // front_ios.m (0250): Swift's log line into Documents/log.txt (the LOG macro is C-only, so Swift cannot call it; pass the full line, "[dm] " prefix included, as the host's own lines do)
+ void dm_gamepad_touch_feedback(bool on);   // DM_TOUCH_HAPTICS
+ bool dm_setting_live(const char *env, const char *value);
+ bool dm_tv_connected(void);   // front_ios.m: true while an external display presents the game window
+diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
+index 540be0a21..1add9aa17 100644
+--- a/dm/ios/Sources/DmGamepad.m
++++ b/dm/ios/Sources/DmGamepad.m
+@@ -1124,7 +1124,7 @@ static int lockedKey(int c) {   // DmPadGeometry.h's control → the key it pres
+     if (_editing) return NO;   // the button editor is open: the touch falls through to the pad, where editTouchBegan picks the costume button up as a movable control (0250)
+     if (dm_pad_costume_distance(self.geo, p) > 1) return NO;
+     if (_tap || _padOff || (_layout.separated && !CGRectContainsPoint(_layout.controls, p))) return YES;
+-    return dm_pad_costume_takes(self.geo, _full, _layout.separated, p);
++    return dm_pad_costume_takes(self.geo, YES, _layout.separated, p);
+ }
+ - (void)openCostumePicker { LOG("[dm] 0250: costume: tap: opening picker"); [self reset]; dm_costume_open_picker(); }   // (0249) like opening the menu: release every key and touch first
+ - (uint64_t)faceAt:(CGPoint)p {   // keys under the finger in the diamond (between two keys both count); a hidden key cannot be pressed (0146)
+@@ -2531,5 +2531,5 @@ void dm_gamepad_teardown(void) {
+     g_s2_off = 0;
+     g_s2_cap_held = 0;
+     k_idle = nil; k_on = nil; k_line = nil; k_ringFill = nil; k_text = nil; k_textOn = nil;
+-void dm_gamepad_open_pad_settings(void) { dispatch_async(dispatch_get_main_queue(), ^{ [g_view openPadSettings]; }); }   // GameMenu.swift: the in-game menu's "按键设置"
+ }
++void dm_gamepad_open_pad_settings(void) { dispatch_async(dispatch_get_main_queue(), ^{ [g_view openPadSettings]; }); }   // GameMenu.swift: the in-game menu's "按键设置"
+diff --git a/dm/ios/Sources/InGameCostumePicker.swift b/dm/ios/Sources/InGameCostumePicker.swift
+index e0b7ab8e0..c4c0be07b 100644
+--- a/dm/ios/Sources/InGameCostumePicker.swift
++++ b/dm/ios/Sources/InGameCostumePicker.swift
+@@ -30,7 +30,7 @@ private var dmCostumePickerController: DmHostingController<InGameCostumePickerVi
+ public func dm_costume_open_picker() {
+     DispatchQueue.main.async {
+         guard dmCostumePickerController == nil else {
+-            dm_log("[dm] 0250: picker: already open, ignoring tap")
++            dm_log_line("[dm] 0250: picker: already open, ignoring tap")
+             return
+         }  // already open
+         var window: UIWindow?
+@@ -40,11 +40,11 @@ public func dm_costume_open_picker() {
+         }
+         window = window ?? UIApplication.shared.keyWindow
+         guard let w = window else {
+-            dm_log("[dm] 0250: picker: no key window, cannot present")
++            dm_log_line("[dm] 0250: picker: no key window, cannot present")
+             return
+         }
+         guard let root = w.rootViewController else {
+-            dm_log("[dm] 0250: picker: no root view controller, cannot present")
++            dm_log_line("[dm] 0250: picker: no root view controller, cannot present")
+             return
+         }
+         // (0250) Present from the topmost controller, as front_save_failed
+@@ -53,13 +53,13 @@ public func dm_costume_open_picker() {
+         var top = root
+         while let p = top.presentedViewController { top = p }
+         if top !== root {
+-            dm_log("[dm] 0250: picker: root was presenting \(String(describing: type(of: top))), walking to it")
++            dm_log_line("[dm] 0250: picker: root was presenting \(String(describing: type(of: top))), walking to it")
+         }
+         let picker = DmHostingController(rootView: InGameCostumePickerView())
+         picker.modalPresentationStyle = .overFullScreen
+         picker.view.backgroundColor = .clear
+         dmCostumePickerController = picker
+-        dm_log("[dm] 0250: picker: presenting from \(String(describing: type(of: top)))")
++        dm_log_line("[dm] 0250: picker: presenting from \(String(describing: type(of: top)))")
+         top.present(picker, animated: true)
+     }
+ }
+diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
+index 264320a17..f14ed7bef 100644
+--- a/dm/ios/Sources/front_ios.m
++++ b/dm/ios/Sources/front_ios.m
+@@ -954,7 +954,7 @@ void front_screenshot_take(void) {
+ // the iOS front end used not to implement it, so there was only a log line and the player never learned that progress was not being saved
+ // (0250) Swift's log line into Documents/log.txt: the host only writes to stderr, which main.m redirects to the log file, and the LOG macro is
+ // C-only, so Swift calls this with the full line (including its own "[dm] " prefix, as the host's own lines do).
+-void dm_log(const char *msg) { if (msg && *msg) LOG("%s", msg); }
++void dm_log_line(const char *msg) { if (msg && *msg) LOG("%s", msg); }
+ void front_save_failed(int err) {
+     LOG("front end: save data write failed errno=%d, telling the player", err);
+     dispatch_async(dispatch_get_main_queue(), ^{
