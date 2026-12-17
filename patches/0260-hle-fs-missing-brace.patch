@@ -1,0 +1,22 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: seedds <seedds@gmail.com>
+Date: Thu, 17 Dec 2026 09:59:25 +0800
+Subject: [PATCH] 0260: close vf_open before character selection block
+
+---
+ dm/host/hle_fs.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/dm/host/hle_fs.c b/dm/host/hle_fs.c
+index d222a120b..02ce3f667 100644
+--- a/dm/host/hle_fs.c
++++ b/dm/host/hle_fs.c
+@@ -2014,6 +2014,8 @@ static int vf_open(const char *path, int mode, uint64_t *out) {
+         if (g_flag.fs) LOG("fs open [%.2fs] %s mode=%d → archive with mod files", (now_ns() - g_t0_ns) / 1e9, path, mode);
+     }
+     return opened;
++}
++
+ // ---------- Character selection (Super Mario Odyssey) ----------
+ // The game never names the player model in code: the name comes from data
+ // (stage/actor Byaml) through the generic CRC32-hashed resource system, so
