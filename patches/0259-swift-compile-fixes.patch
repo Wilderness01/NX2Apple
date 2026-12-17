@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: seedds <seedds@gmail.com>
+Date: Wed, 16 Dec 2026 10:45:18 +0000
+Subject: [PATCH] 0259: fix UIMenu arg order, drop stale OutfitDeckView call
+
+---
+ dm/ios/Sources/GameMenu.swift | 2 +-
+ dm/ios/Sources/Launcher.swift | 3 ---
+ 2 files changed, 1 insertion(+), 4 deletions(-)
+
+diff --git a/dm/ios/Sources/GameMenu.swift b/dm/ios/Sources/GameMenu.swift
+index 2b7f52f59..1b63d875a 100644
+--- a/dm/ios/Sources/GameMenu.swift
++++ b/dm/ios/Sources/GameMenu.swift
+@@ -477,7 +477,7 @@ private func gameMenuRow(_ m: LauncherModel, _ s: Setting) -> UIMenuElement {
+     let options = offeredOptions(s, current: now)
+     let current = options.first { $0[0] == now }?[1] ?? now
+     let actions = options.map { o in UIAction(title: o[1], attributes: attributes, state: o[0] == now ? .on : .off) { _ in pick(o[0]) } }
+-    return UIMenu(title: s.label, image: gameMenuRowIcon(s.env), subtitle: fixed ? GameMenuText.currentSetInEnvFile.formatted(current) : nil, options: .singleSelection, children: actions)
++    return UIMenu(title: s.label, subtitle: fixed ? GameMenuText.currentSetInEnvFile.formatted(current) : nil, image: gameMenuRowIcon(s.env), options: .singleSelection, children: actions)
+ }
+ 
+ private func gameMenuRange(_ m: LauncherModel, _ s: Setting) -> UIMenuElement? {
+diff --git a/dm/ios/Sources/Launcher.swift b/dm/ios/Sources/Launcher.swift
+index ddb604471..f6c6732dc 100644
+--- a/dm/ios/Sources/Launcher.swift
++++ b/dm/ios/Sources/Launcher.swift
+@@ -1246,9 +1246,6 @@ struct CharacterPickerView: View {
+                         .foregroundStyle(.white)
+                     Spacer()
+                 }
+-                Spacer()
+-                OutfitDeckView(characterId: current.id, scale: scale)
+-                Spacer()
+             }
+             // Top row (0209, 0226): the hero is back. 0201 dropped it when the stacked deck became a flat grid, but the settled design keeps the big image next to the clothes — "大图330宽" in the mockup is 330 mockup pixels, i.e. 170pt at 2x, the 0194 frame. Hero on the left in a fixed frame (so a narrow render like Peach or Pauline does not move the picker), picker on the right; both follow the picked character. The hero is a live preview (0226): it shows the last-tapped outfit's render, the promo art for "default".
+             HStack(alignment: .top, spacing: 12 * scale) {
